@@ -1,6 +1,6 @@
 import re
 from datetime import datetime, timedelta
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlunparse
 from zoneinfo import ZoneInfo
 
 import feedparser
@@ -72,12 +72,15 @@ def is_relevant_hri(title: str, summary: str = "") -> bool:
 
 
 # =============================================================================
-# 3. TRIPLE-RSS FETCHER (PROPER /rss/search ENDPOINT + USER-AGENT)
+# 3. TRIPLE-RSS FETCHER (CONSTRUCTED VIA URLUNPARSE)
 # =============================================================================
 def build_google_news_rss(query_text: str, lang: str = "en-IN", ceid: str = "IN:en") -> str:
-    base_url = "https://google.com"
     params = urlencode({"q": query_text, "hl": lang, "gl": "IN", "ceid": ceid})
-    return f"{base_url}?{params}"
+    return urlunparse(("https", "https://google.com", "/rss/search", "", params, ""))
+
+
+def get_hindu_live_rss() -> str:
+    return urlunparse(("https", "https://thehindu.com", "/news/national/tamil-nadu/feeder/default.rss", "", "", ""))
 
 
 @st.cache_data(ttl=900, show_spinner=False)
@@ -101,7 +104,7 @@ def fetch_triple_rss(selected_date_iso: str, is_today: bool):
     )
 
     if is_today:
-        hindu_url = "https://thehindu.com"
+        hindu_url = get_hindu_live_rss()
     else:
         hindu_q = (
             'site:thehindu.com ("Tamil Nadu" OR Chennai) AND '
