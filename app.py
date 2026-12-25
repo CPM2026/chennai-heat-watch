@@ -11,13 +11,13 @@ en_query = quote_plus(
     'OR Trichy OR Salem OR Tirunelveli OR Vellore OR Erode OR Thoothukudi OR Thanjavur '
     'OR Dindigul OR Tiruppur OR Cuddalore OR Villupuram OR Nagapattinam OR Kanyakumari) '
     '("heat stroke" OR heatstroke OR sunstroke OR "heat exhaustion" '
-    'OR "heat related illness" OR "heat illness" OR "heat cramps" OR hyperthermia)'
+    'OR "heat related illness" OR "heat illness" OR "heat cramps" OR hyperthermia OR dehydration)'
 )
 ta_query = quote_plus(
     '(தமிழ்நாடு OR தமிழகம் OR சென்னை OR கோவை OR மதுரை OR திருச்சி OR சேலம் '
     'OR திருநெல்வேலி OR வேலூர் OR ஈரோடு OR தூத்துக்குடி OR தஞ்சாவூர் '
     'OR திண்டுக்கல் OR திருப்பூர் OR கடலூர் OR விழுப்புரம் OR நாகப்பட்டினம் OR கன்னியாகுமரி) '
-    '("வெப்பத் தாக்குதல்" OR "வெப்ப வாதம்" OR "சூரிய வாதம்" OR "வெப்ப சோர்வு" OR வேர்க்குரு)'
+    '("வெப்பத் தாக்குதல்" OR "வெப்ப வாதம்" OR "சூரிய வாதம்" OR "வெப்ப சோர்வு" OR வேர்க்குரு OR நீரிழப்பு)'
 )
 
 GOOGLE_NEWS_HOST = ".".join(["news", "google", "com"])
@@ -46,20 +46,21 @@ HEAT_ILLNESS_PATTERN = re.compile(
     r"heat[\s-]?stress|heat[\s-]?related illness(?:es)?|heat[\s-]?illness(?:es)?|"
     r"heat[\s-]?injury|heat[\s-]?collapse|heat[\s-]?wave death(?:s)?|heat[\s-]?death(?:s)?|"
     r"heat[\s-]?fatalit(?:y|ies)|heat[\s-]?casualt(?:y|ies)|hyperthermia|"
-    r"severe dehydration|heat[\s-]?induced dehydration|died of heat|collapses? due to heat"
+    r"dehydration|sunburn|died of heat|collapses? due to heat"
     r")\b"
     r"|வெப்பத்\s?தாக்குதல்|வெப்ப\s?வாதம்|சூரிய\s?வாதம்|வெயில்\s?தாக்குதல்"
     r"|வெப்ப\s?சோர்வு|வெப்ப\s?அயற்சி|வெப்ப\s?பிடிப்பு|வேர்க்குரு"
+    r"|நீரிழப்பு|நீர்ச்சத்து\s?குறைபாடு|வெயில்\s?பாதிப்பு"
     r"|வெப்பம்\s?தொடர்பான\s?நோய்|வெயிலால்\s?(?:மயக்கம்|உயிரிழப்பு|பாதிப்பு)"
     r"|வெப்பத்தால்\s?(?:மயக்கம்|உயிரிழப்பு|பாதிப்பு)",
     re.IGNORECASE,
 )
 
-EXCLUDE_PATTERN = re.compile(
+EXCLUDE_HEADLINE_PATTERN = re.compile(
     r"\b("
     r"dengue|malaria|chikungunya|typhoid|cholera|jaundice|leptospirosis|"
     r"flu|influenza|covid|coronavirus|nipah|mpox|tuberculosis|rabies|"
-    r"heavy rain|light showers?|cyclone|monsoon|temple|high court|audit|cricket|cinema"
+    r"temple|high court|audit|cricket|cinema"
     r")\b",
     re.IGNORECASE,
 )
@@ -84,6 +85,7 @@ def fetch_rows():
                     "Article": entry.get("link", ""),
                     "Language": language,
                     "RSS Source": source_name,
+                    "_search_text": f"{entry.get('title', '')} {entry.get('summary', '')}",
                 }
             )
     return items, counts
@@ -93,14 +95,14 @@ rows, feed_counts = fetch_rows()
 df = pd.DataFrame(rows)
 
 if not df.empty and "Headline" in df.columns:
-    headlines = df["Headline"].fillna("")
-    mask = headlines.str.contains(HEAT_ILLNESS_PATTERN, na=False) & ~headlines.str.contains(
-        EXCLUDE_PATTERN, na=False
-    )
+    mask = df["_search_text"].str.contains(HEAT_ILLNESS_PATTERN, na=False) & ~df[
+        "Headline"
+    ].str.contains(EXCLUDE_HEADLINE_PATTERN, na=False)
     df = df[mask].drop_duplicates(subset=["Headline"]).copy()
     if "Date" in df.columns:
         df["parsed_date"] = pd.to_datetime(df["Date"], errors="coerce", utc=True)
         df = df.sort_values("parsed_date", ascending=False).drop(columns=["parsed_date"])
+    df = df.drop(columns=["_search_text"])
 
 st.subheader("Tamil Nadu Heat-Related Illness News (Triple-RSS)")
 st.caption(
