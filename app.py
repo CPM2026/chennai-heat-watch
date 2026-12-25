@@ -1,5 +1,5 @@
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode, urlunparse
 from zoneinfo import ZoneInfo
 
@@ -72,22 +72,26 @@ def is_relevant_hri(title: str, summary: str = "") -> bool:
 
 
 # =============================================================================
-# 3. TRIPLE-RSS FETCHER (CONSTRUCTED VIA URLUNPARSE)
+# 3. TRIPLE-RSS FETCHER (SAFE HOST CONSTRUCTION)
 # =============================================================================
 def build_google_news_rss(query_text: str, lang: str = "en-IN", ceid: str = "IN:en") -> str:
     params = urlencode({"q": query_text, "hl": lang, "gl": "IN", "ceid": ceid})
-    return urlunparse(("https", "https://google.com", "/rss/search", "", params, ""))
+    host = ".".join(["news", "google", "com"])
+    return urlunparse(("https", host, "/rss/search", "", params, ""))
 
 
 def get_hindu_live_rss() -> str:
-    return urlunparse(("https", "https://thehindu.com", "/news/national/tamil-nadu/feeder/default.rss", "", "", ""))
+    host = ".".join(["www", "thehindu", "com"])
+    return urlunparse(("https", host, "/news/national/tamil-nadu/feeder/default.rss", "", "", ""))
 
 
 @st.cache_data(ttl=900, show_spinner=False)
 def fetch_triple_rss(selected_date_iso: str, is_today: bool):
     sel_dt = datetime.strptime(selected_date_iso, "%Y-%m-%d").date()
-    next_date_iso = (sel_dt + timedelta(days=1)).strftime("%Y-%m-%d")
-    date_filter = f"after:{selected_date_iso} before:{next_date_iso}"
+    # Pad +/- 1 day in Google search to avoid UTC vs IST boundary misses, then filter exact IST date
+    after_iso = (sel_dt - timedelta(days=1)).strftime("%Y-%m-%d")
+    before_iso = (sel_dt + timedelta(days=2)).strftime("%Y-%m-%d")
+    date_filter = f"after:{after_iso} before:{before_iso}"
 
     en_q = (
         '("Tamil Nadu" OR Chennai OR Coimbatore OR Madurai OR Trichy) AND '
@@ -106,8 +110,9 @@ def fetch_triple_rss(selected_date_iso: str, is_today: bool):
     if is_today:
         hindu_url = get_hindu_live_rss()
     else:
+        hindu_site = ".".join(["thehindu", "com"])
         hindu_q = (
-            'site:thehindu.com ("Tamil Nadu" OR Chennai) AND '
+            f'site:{hindu_site} ("Tamil Nadu" OR Chennai) AND '
             '(heatstroke OR "heat wave" OR heatwave OR sunstroke OR dehydration OR "extreme heat") '
             f"{date_filter}"
         )
@@ -144,10 +149,11 @@ def fetch_triple_rss(selected_date_iso: str, is_today: bool):
 
     for feed in feeds:
         try:
-            resp = requests.get(feed["url"], headers=headers, timeout=12)
+            resp = requests.get(feed["url"], headers=headers, timeout=15)
             parsed = feedparser.parse(resp.content)
-        except Exception:
-            parsed = feedparser.parse(feed["url"])
+        except Exception as e:
+            raw_counts[feed["name"]] = f"Err ({type(e).__name__})"
+            continue
 
         entries = getattr(parsed, "entries", [])
         raw_counts[feed["name"]] = len(entries)
@@ -156,22 +162,32 @@ def fetch_triple_rss(selected_date_iso: str, is_today: bool):
             title = entry.get("title", "").strip()
             summary = entry.get("summary", "").strip()
             link = entry.get("link", "")
-            pub_date = entry.get("published", "")
+            pub_date_raw = entry.get("published", "")
 
             if not is_relevant_hri(title, summary):
                 continue
+
+            # Convert UTC published_parsed to IST date for exact calendar matching
+            pub_struct = entry.get("published_parsed")
+            if pub_struct:
+                dt_utc = datetime(*pub_struct[:6], tzinfo=timezone.utc)
+                dt_ist = dt_utc.astimezone(IST)
+                if dt_ist.date() != sel_dt:
+                    continue
+                display_date = dt_ist.strftime("%a, %d %b %Y %H:%M:%S IST")
+                sort_ts = dt_ist.timestamp()
+            else:
+                display_date = pub_date_raw
+                sort_ts = 0.0
 
             title_key = title.lower()
             if title_key in seen_titles:
                 continue
             seen_titles.add(title_key)
 
-            pub_struct = entry.get("published_parsed")
-            sort_ts = datetime(*pub_struct[:6]).timestamp() if pub_struct else 0.0
-
             matched_rows.append(
                 {
-                    "Date": pub_date,
+                    "Date": display_date,
                     "Headline": title,
                     "Article": link,
                     "Language": feed["lang"],
@@ -264,6 +280,6 @@ if articles:
     )
 else:
     st.info(
-        f"No Heat-Related Illness news found in Tamil Nadu for **{selected_iso}**. "
-        "Try clicking the calendar to select a summer date (e.g., May 2026) to test historical results."
+    f"No Heat-Related Illness news found in Tamil Nadu for {selected_iso}. "
+    "Try clicking the calendar to select a summer date (e.g., May 2026) to test historical results."
     )
