@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode, urlunparse
 from zoneinfo import ZoneInfo
 
+import altair as alt
 import feedparser
 import pandas as pd
 import requests
@@ -182,6 +183,20 @@ def detect_district_38(text: str) -> str:
     return "Statewide / Unspecified"
 
 
+# Simplified Tamil Nadu State & Coastal Reference Outline for Zero-Network Altair Map
+TN_OUTLINE_COORDS = [
+    (80.27, 13.40), (80.28, 13.08), (80.19, 12.62), (79.98, 12.20),
+    (79.83, 11.93), (79.77, 11.75), (79.85, 11.10), (79.85, 10.76),
+    (79.88, 10.28), (79.35, 9.95), (79.15, 9.55), (79.31, 9.28),
+    (78.84, 9.25), (78.30, 8.95), (78.13, 8.76), (77.90, 8.35),
+    (77.54, 8.08), (77.22, 8.32), (77.15, 8.85), (77.32, 9.35),
+    (77.25, 9.85), (77.12, 10.35), (76.85, 10.75), (76.68, 11.15),
+    (76.45, 11.48), (76.85, 11.72), (77.35, 11.82), (77.78, 12.15),
+    (77.82, 12.68), (78.22, 12.82), (78.65, 12.75), (78.95, 13.05),
+    (79.45, 13.20), (79.95, 13.38), (80.27, 13.40),
+]
+
+
 # =============================================================================
 # 4. ICMR-NIE EPIDEMIOLOGICAL SIGNAL TRIAGE & KEYWORD FILTERS
 # =============================================================================
@@ -309,7 +324,6 @@ def fetch_monthly_surveillance_pool(year: int, month: int):
         {"name": "The Hindu (TN)", "lang": "English", "url": build_google_news_rss(hindu_q, "en-IN", "IN:en")},
     ]
 
-    # If viewing current month, also include live The Hindu TN RSS for immediate same-day items
     if year == today_now.year and month == today_now.month:
         feed_specs.append({"name": "The Hindu (TN)", "lang": "English", "url": get_hindu_live_rss()})
 
@@ -575,13 +589,13 @@ with tab_monthly:
         top_dist = month_df["District (38)"].value_counts().idxmax()
         top_dist_cnt = int(month_df["District (38)"].value_counts().max())
 
-        # CLICKABLE KPI CARDS: Clicking any button filters the table below immediately
+        # CLICKABLE KPI CARDS
         st.caption("👆 **Click any KPI card below to filter the surveillance line-list directly to those signals:**")
         k1, k2, k3, k4, k5 = st.columns(5)
 
         with k1:
             if st.button(
-                f"📊 Total HRI Signals\n### {len(month_df)}",
+                f"📊 Total Signals: {len(month_df)}",
                 use_container_width=True,
                 type="primary" if st.session_state.monthly_kpi_filter == "ALL" else "secondary",
             ):
@@ -590,7 +604,7 @@ with tab_monthly:
 
         with k2:
             if st.button(
-                f"🔴 Mortality Signals\n### {mortality_cnt}",
+                f"🔴 Mortality: {mortality_cnt}",
                 use_container_width=True,
                 type="primary" if st.session_state.monthly_kpi_filter == "MORTALITY" else "secondary",
             ):
@@ -599,7 +613,7 @@ with tab_monthly:
 
         with k3:
             if st.button(
-                f"🟠 Clinical / Morbidity\n### {morbidity_cnt}",
+                f"🟠 Morbidity: {morbidity_cnt}",
                 use_container_width=True,
                 type="primary" if st.session_state.monthly_kpi_filter == "MORBIDITY" else "secondary",
             ):
@@ -608,7 +622,7 @@ with tab_monthly:
 
         with k4:
             if st.button(
-                f"🟡 Vulnerable Groups\n### {vuln_cnt}",
+                f"🟡 Vulnerable: {vuln_cnt}",
                 use_container_width=True,
                 type="primary" if st.session_state.monthly_kpi_filter == "VULNERABLE" else "secondary",
             ):
@@ -617,7 +631,7 @@ with tab_monthly:
 
         with k5:
             if st.button(
-                f"📍 Hotspot: {top_dist}\n### {top_dist_cnt} signals",
+                f"📍 {top_dist}: {top_dist_cnt}",
                 use_container_width=True,
                 type="primary" if st.session_state.monthly_kpi_filter == "HOTSPOT" else "secondary",
             ):
@@ -718,10 +732,10 @@ with tab_monthly:
             st.info(f"No articles in **{active_badge}** for the selected filters.")
 
         # ---------------------------------------------------------------------
-        # 38-DISTRICT SPATIAL HOTSPOT MAP & RANKING TABLE
+        # 38-DISTRICT SPATIAL HOTSPOT MAP (100% SELF-CONTAINED ALTAIR MAP - NO EXTERNAL TILES)
         # ---------------------------------------------------------------------
         st.divider()
-        map_col, rank_col = st.columns([1.1, 1.3], vertical_alignment="top")
+        map_col, rank_col = st.columns([1.15, 1.25], vertical_alignment="top")
 
         dist_summary = (
             month_df.groupby("District (38)")
@@ -737,32 +751,128 @@ with tab_monthly:
 
         with map_col:
             st.subheader("🗺️ Tamil Nadu District Hotspot Map")
-            map_rows = []
+            # Build all 38 district background markers + active hotspot bubbles
+            bg_districts = [
+                {"District": k, "lat": v["lat"], "lon": v["lon"]}
+                for k, v in TN_38_DISTRICTS_META.items()
+            ]
+            bg_df = pd.DataFrame(bg_districts)
+
+            outline_df = pd.DataFrame(
+                [{"order": idx, "lon": pt[0], "lat": pt[1]} for idx, pt in enumerate(TN_OUTLINE_COORDS)]
+            )
+
+            active_rows = []
             for _, r in dist_summary.iterrows():
                 d_name = r["District (38)"]
                 if d_name in TN_38_DISTRICTS_META:
                     meta = TN_38_DISTRICTS_META[d_name]
-                    # Color code: Red if mortality > 0, Orange if morbidity > 0, Blue otherwise
                     if r["Mortality_Signals"] > 0:
-                        color = "#ef4444"
+                        tier = "🔴 Mortality Signal"
                     elif r["Morbidity_Signals"] > 0:
-                        color = "#f97316"
+                        tier = "🟠 Clinical Morbidity"
+                    elif r["Vulnerable_Alerts"] > 0:
+                        tier = "🟡 Vulnerable Group"
                     else:
-                        color = "#3b82f6"
-                    map_rows.append(
+                        tier = "🔵 Met / Advisory"
+                    active_rows.append(
                         {
                             "District": d_name,
-                            "lat": meta["lat"],
-                            "lon": meta["lon"],
-                            "size": int(r["Total_Signals"]) * 4000,
-                            "color": color,
+                            "lat": float(meta["lat"]),
+                            "lon": float(meta["lon"]),
+                            "Total": int(r["Total_Signals"]),
+                            "Mortality": int(r["Mortality_Signals"]),
+                            "Morbidity": int(r["Morbidity_Signals"]),
+                            "Vulnerable": int(r["Vulnerable_Alerts"]),
+                            "Tier": tier,
                         }
                     )
-            if map_rows:
-                map_df = pd.DataFrame(map_rows)
-                st.map(map_df, latitude="lat", longitude="lon", size="size", color="color")
-                st.caption("🔴 Red = Mortality Signal | 🟠 Orange = Clinical Morbidity | 🔵 Blue = Advisory")
+
+            # Layer 1: Tamil Nadu boundary outline
+            outline_layer = (
+                alt.Chart(outline_df)
+                .mark_line(color="#4b5563", strokeWidth=1.8)
+                .encode(
+                    x=alt.X("lon:Q", scale=alt.Scale(domain=[76.0, 80.8]), axis=None),
+                    y=alt.Y("lat:Q", scale=alt.Scale(domain=[7.8, 13.7]), axis=None),
+                    order="order:Q",
+                )
+            )
+
+            # Layer 2: All 38 district headquarters (subtle gray reference dots)
+            all_38_layer = (
+                alt.Chart(bg_df)
+                .mark_circle(size=35, color="#6b7280", opacity=0.45)
+                .encode(
+                    x=alt.X("lon:Q", scale=alt.Scale(domain=[76.0, 80.8]), axis=None),
+                    y=alt.Y("lat:Q", scale=alt.Scale(domain=[7.8, 13.7]), axis=None),
+                    tooltip=[alt.Tooltip("District:N", title="District (38)")],
+                )
+            )
+
+            if active_rows:
+                active_df = pd.DataFrame(active_rows)
+                color_scale = alt.Scale(
+                    domain=[
+                        "🔴 Mortality Signal",
+                        "🟠 Clinical Morbidity",
+                        "🟡 Vulnerable Group",
+                        "🔵 Met / Advisory",
+                    ],
+                    range=["#ef4444", "#f97316", "#eab308", "#3b82f6"],
+                )
+
+                bubbles_layer = (
+                    alt.Chart(active_df)
+                    .mark_circle(opacity=0.88, stroke="#ffffff", strokeWidth=1.5)
+                    .encode(
+                        x=alt.X("lon:Q", scale=alt.Scale(domain=[76.0, 80.8]), axis=None),
+                        y=alt.Y("lat:Q", scale=alt.Scale(domain=[7.8, 13.7]), axis=None),
+                        size=alt.Size(
+                            "Total:Q",
+                            scale=alt.Scale(range=[160, 1400]),
+                            legend=alt.Legend(title="Signal Count", orient="bottom-left"),
+                        ),
+                        color=alt.Color(
+                            "Tier:N",
+                            scale=color_scale,
+                            legend=alt.Legend(title="Highest Severity", orient="bottom-right"),
+                        ),
+                        tooltip=[
+                            alt.Tooltip("District:N", title="District"),
+                            alt.Tooltip("Total:Q", title="Total Signals"),
+                            alt.Tooltip("Mortality:Q", title="Mortality Signals"),
+                            alt.Tooltip("Morbidity:Q", title="Morbidity Signals"),
+                            alt.Tooltip("Vulnerable:Q", title="Vulnerable Alerts"),
+                            alt.Tooltip("Tier:N", title="Severity Tier"),
+                        ],
+                    )
+                )
+
+                labels_layer = (
+                    alt.Chart(active_df)
+                    .mark_text(dy=-14, fontSize=11, fontWeight="bold", color="#f3f4f6")
+                    .encode(
+                        x=alt.X("lon:Q", scale=alt.Scale(domain=[76.0, 80.8]), axis=None),
+                        y=alt.Y("lat:Q", scale=alt.Scale(domain=[7.8, 13.7]), axis=None),
+                        text="District:N",
+                    )
+                )
+
+                tn_map_chart = (
+                    (outline_layer + all_38_layer + bubbles_layer + labels_layer)
+                    .properties(height=460)
+                    .configure_view(strokeWidth=0, fill="#16181d")
+                )
+                st.altair_chart(tn_map_chart, use_container_width=True)
+                st.caption("Showing Tamil Nadu state boundary + all 38 districts (hover any bubble or gray dot for district details).")
             else:
+                tn_empty_map = (
+                    (outline_layer + all_38_layer)
+                    .properties(height=460)
+                    .configure_view(strokeWidth=0, fill="#16181d")
+                )
+                st.altair_chart(tn_empty_map, use_container_width=True)
                 st.info("No district-specific coordinates matched for this filter.")
 
         with rank_col:
