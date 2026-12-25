@@ -1,13 +1,10 @@
 import re
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlunsplit
 import feedparser
 import pandas as pd
 import streamlit as st
 
 st.set_page_config(page_title="Tamil Nadu Heat-Related Illness News", layout="wide")
-
-GOOGLE_RSS_BASE = "https://google.com"
-THE_HINDU_TN_RSS = "https://thehindu.com"
 
 en_query = quote_plus(
     '("Tamil Nadu" OR Tamilnadu OR Chennai OR Coimbatore OR Madurai OR Tiruchirappalli '
@@ -23,22 +20,20 @@ ta_query = quote_plus(
     '("வெப்பத் தாக்குதல்" OR "வெப்ப வாதம்" OR "சூரிய வாதம்" OR "வெப்ப சோர்வு" OR வேர்க்குரு)'
 )
 
+EN_RSS_URL = urlunsplit(
+    ("https", "https://google.com", "/rss/search", f"q={en_query}&hl=en-IN&gl=IN&ceid=IN:en", "")
+)
+TA_RSS_URL = urlunsplit(
+    ("https", "https://google.com", "/rss/search", f"q={ta_query}&hl=ta&gl=IN&ceid=IN:ta", "")
+)
+HINDU_RSS_URL = urlunsplit(
+    ("https", "https://thehindu.com", "/news/national/tamil-nadu/feeder/default.rss", "", "")
+)
+
 FEEDS = [
-    (
-        "Google News (EN)",
-        "English",
-        f"{GOOGLE_RSS_BASE}{en_query}&hl=en-IN&gl=IN&ceid=IN:en",
-    ),
-    (
-        "Google News (TA)",
-        "Tamil",
-        f"{GOOGLE_RSS_BASE}{ta_query}&hl=ta&gl=IN&ceid=IN:ta",
-    ),
-    (
-        "The Hindu (TN)",
-        "English",
-        THE_HINDU_TN_RSS,
-    ),
+    ("Google News (EN)", "English", EN_RSS_URL),
+    ("Google News (TA)", "Tamil", TA_RSS_URL),
+    ("The Hindu (TN)", "English", HINDU_RSS_URL),
 ]
 
 HEAT_ILLNESS_PATTERN = re.compile(
@@ -70,10 +65,13 @@ EXCLUDE_PATTERN = re.compile(
 @st.cache_data(ttl=900)
 def fetch_rows():
     items = []
+    counts = {}
     for source_name, language, url in FEEDS:
         try:
             parsed = feedparser.parse(url)
+            counts[source_name] = len(parsed.entries)
         except Exception:
+            counts[source_name] = 0
             continue
         for entry in parsed.entries:
             items.append(
@@ -85,10 +83,10 @@ def fetch_rows():
                     "RSS Source": source_name,
                 }
             )
-    return items
+    return items, counts
 
 
-rows = fetch_rows()
+rows, feed_counts = fetch_rows()
 df = pd.DataFrame(rows)
 
 if not df.empty and "Headline" in df.columns:
@@ -102,9 +100,13 @@ if not df.empty and "Headline" in df.columns:
         df = df.sort_values("parsed_date", ascending=False).drop(columns=["parsed_date"])
 
 st.subheader("Tamil Nadu Heat-Related Illness News (Triple-RSS)")
+st.caption(
+    "Raw items fetched — "
+    + " | ".join(f"{name}: {count}" for name, count in feed_counts.items())
+)
 
 if df.empty:
-    st.info("No heat-related illness headlines found across Tamil Nadu in the current feeds.")
+    st.info("No heat-related illness headlines matched across Tamil Nadu right now.")
 else:
     st.dataframe(
         df,
