@@ -460,6 +460,8 @@ with tab_map:
         tn_geojson = load_tn_geojson()
         if tn_geojson:
             geo_features = alt.Data(values=tn_geojson["features"])
+            path = os.path.join(os.path.dirname(__file__), "data", "tamilnadu_38_districts.geojson")
+            st.write("File exists:", os.path.exists(path), "| Size (bytes):", os.path.getsize(path) if os.path.exists(path) else 0)
             choropleth = (
                 alt.Chart(geo_features)
                 .mark_geoshape(stroke="#374151", strokeWidth=0.8)
