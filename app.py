@@ -35,6 +35,9 @@ if st.session_state.selected_date < one_year_ago:
 if st.session_state.selected_date > today_ist:
     st.session_state.selected_date = today_ist
 
+if "monthly_kpi_filter" not in st.session_state:
+    st.session_state.monthly_kpi_filter = "ALL"
+
 # =============================================================================
 # 2. LIVE WEATHER & HEAT INDEX RISK MONITOR (MAJOR TN CITIES)
 # =============================================================================
@@ -73,7 +76,6 @@ def classify_heat_risk(temp_c: float, hi_c: float, rh: float, coastal: bool):
     """Returns IMD/NCDC-aligned risk badge & threshold note."""
     if temp_c is None:
         return "⚪ N/A", "Data unavailable"
-    # IMD Heatwave threshold: >=40C plains, >=37C coastal; or high Heat Index
     if temp_c >= 40.0 or (coastal and temp_c >= 37.0) or (hi_c is not None and hi_c >= 51.0):
         return "🔴 Danger / Heatwave", "High HRI risk"
     if (hi_c is not None and hi_c >= 41.0) or temp_c >= 36.0:
@@ -129,53 +131,53 @@ def fetch_tn_live_weather():
 
 
 # =============================================================================
-# 3. ALL 38 TAMIL NADU DISTRICTS MAPPING
+# 3. ALL 38 TAMIL NADU DISTRICTS MAPPING + COORDINATES FOR HOTSPOT MAP
 # =============================================================================
-TN_38_DISTRICTS = {
-    "Ariyalur": re.compile(r"(ariyalur|அரியலூர்)", re.I),
-    "Chengalpattu": re.compile(r"(chengalpattu|tambaram|mahabalipuram|mamallapuram|madurantakam|செங்கல்பட்டு|தாம்பரம்)", re.I),
-    "Chennai": re.compile(r"(chennai|ambattur|adyar|anna\s*nagar|t\.?\s*nagar|guindy|egmore|mylapore|perambur|சென்னை|அம்பத்தூர்)", re.I),
-    "Coimbatore": re.compile(r"(coimbatore|kovai|pollachi|mettupalayam|valparai|கோவை|கோயம்புத்தூர்|பொள்ளாச்சி)", re.I),
-    "Cuddalore": re.compile(r"(cuddalore|chidambaram|neyveli|panruti|virudhachalam|கடலூர்|சிதம்பரம்|நெய்வேலி)", re.I),
-    "Dharmapuri": re.compile(r"(dharmapuri|hogenakkal|harur|தர்மபுரி|தருமபுரி)", re.I),
-    "Dindigul": re.compile(r"(dindigul|kodaikanal|palani|oddanchatram|திண்டுக்கல்|பழனி)", re.I),
-    "Erode": re.compile(r"(erode|gobichettipalayam|bhavani|sathyamangalam|ஈரோடு|பவானி)", re.I),
-    "Kallakurichi": re.compile(r"(kallakurichi|ulundurpet|sankarapuram|கள்ளக்குறிச்சி)", re.I),
-    "Kancheepuram": re.compile(r"(kancheepuram|kanchipuram|sriperumbudur|காஞ்சிபுரம்|ஸ்ரீபெரும்புதூர்)", re.I),
-    "Kanniyakumari": re.compile(r"(kanyakumari|kanniyakumari|nagercoil|marthandam|கன்னியாகுமரி|நாகர்கோவில்)", re.I),
-    "Karur": re.compile(r"(karur|kulithalai|கரூர்)", re.I),
-    "Krishnagiri": re.compile(r"(krishnagiri|hosur|கிருஷ்ணகிரி|ஓசூர்)", re.I),
-    "Madurai": re.compile(r"(madurai|melur|thirumangalam|usilampatti|மதுரை)", re.I),
-    "Mayiladuthurai": re.compile(r"(mayiladuthurai|sirkazhi|மயிலாடுதுறை|சீர்காழி)", re.I),
-    "Nagapattinam": re.compile(r"(nagapattinam|velankanni|vedaranyam|நாகப்பட்டினம்)", re.I),
-    "Namakkal": re.compile(r"(namakkal|tiruchengode|rasipuram|நாமக்கல்|திருச்செங்கோடு)", re.I),
-    "Nilgiris": re.compile(r"(nilgiris|ooty|udhagamandalam|coonoor|gudalur|நீலகிரி|ஊட்டி)", re.I),
-    "Perambalur": re.compile(r"(perambalur|பெரம்பலூர்)", re.I),
-    "Pudukkottai": re.compile(r"(pudukkottai|aranthangi|புதுக்கோட்டை)", re.I),
-    "Ramanathapuram": re.compile(r"(ramanathapuram|ramnad|rameswaram|paramakudi|ராமநாதபுரம்|ராமேஸ்வரம்)", re.I),
-    "Ranipet": re.compile(r"(ranipet|arakkonam|arcot|walajah|ராணிப்பேட்டை|அரக்கோணம்)", re.I),
-    "Salem": re.compile(r"(salem|mettur|attur|yercaud|சேலம்|மேட்டூர்)", re.I),
-    "Sivaganga": re.compile(r"(sivaganga|sivagangai|karaikudi|சிவகங்கை|காரைக்குடி)", re.I),
-    "Tenkasi": re.compile(r"(tenkasi|courtallam|sankarankovil|தென்காசி)", re.I),
-    "Thanjavur": re.compile(r"(thanjavur|tanjore|kumbakonam|pattukkottai|தஞ்சாவூர்|கும்பகோணம்)", re.I),
-    "Theni": re.compile(r"(theni|bodinayakanur|periyakulam|cumbum|தேனி)", re.I),
-    "Thoothukudi": re.compile(r"(thoothukudi|tuticorin|kovilpatti|tiruchendur|தூத்துக்குடி|கோவில்பட்டி)", re.I),
-    "Tiruchirappalli": re.compile(r"(tiruchirappalli|trichy|srirangam|manapparai|திருச்சி|திருச்சிராப்பள்ளி)", re.I),
-    "Tirunelveli": re.compile(r"(tirunelveli|nellai|ambasamudram|திருநெல்வேலி|நெல்லை)", re.I),
-    "Tirupathur": re.compile(r"(tirupathur|tirupattur|vaniyambadi|ambur|திருப்பத்தூர்|ஆம்பூர்)", re.I),
-    "Tiruppur": re.compile(r"(tiruppur|tirupur|udumalpet|palladam|திருப்பூர்)", re.I),
-    "Tiruvallur": re.compile(r"(tiruvallur|thiruvallur|avadi|ponneri|gummidipoondi|திருவள்ளூர்|ஆவடி)", re.I),
-    "Tiruvannamalai": re.compile(r"(tiruvannamalai|thiruvannamalai|arni|cheyyar|திருவண்ணாமலை)", re.I),
-    "Tiruvarur": re.compile(r"(tiruvarur|thiruvarur|mannargudi|திருவாரூர்)", re.I),
-    "Vellore": re.compile(r"(vellore|katpadi|gudiyatham|வேலூர்|காட்பாடி)", re.I),
-    "Viluppuram": re.compile(r"(viluppuram|villupuram|tindivanam|விழுப்புரம்|திண்டிவனம்)", re.I),
-    "Virudhunagar": re.compile(r"(virudhunagar|sivakasi|rajapalayam|aruppukkottai|விருதுநகர்|சிவகாசி)", re.I),
+TN_38_DISTRICTS_META = {
+    "Ariyalur": {"pat": re.compile(r"(ariyalur|அரியலூர்)", re.I), "lat": 11.1401, "lon": 79.0786},
+    "Chengalpattu": {"pat": re.compile(r"(chengalpattu|tambaram|mahabalipuram|mamallapuram|madurantakam|செங்கல்பட்டு|தாம்பரம்)", re.I), "lat": 12.6921, "lon": 79.9756},
+    "Chennai": {"pat": re.compile(r"(chennai|ambattur|adyar|anna\s*nagar|t\.?\s*nagar|guindy|egmore|mylapore|perambur|சென்னை|அம்பத்தூர்)", re.I), "lat": 13.0827, "lon": 80.2707},
+    "Coimbatore": {"pat": re.compile(r"(coimbatore|kovai|pollachi|mettupalayam|valparai|கோவை|கோயம்புத்தூர்|பொள்ளாச்சி)", re.I), "lat": 11.0168, "lon": 76.9558},
+    "Cuddalore": {"pat": re.compile(r"(cuddalore|chidambaram|neyveli|panruti|virudhachalam|கடலூர்|சிதம்பரம்|நெய்வேலி)", re.I), "lat": 11.7480, "lon": 79.7714},
+    "Dharmapuri": {"pat": re.compile(r"(dharmapuri|hogenakkal|harur|தர்மபுரி|தருமபுரி)", re.I), "lat": 12.1211, "lon": 78.1582},
+    "Dindigul": {"pat": re.compile(r"(dindigul|kodaikanal|palani|oddanchatram|திண்டுக்கல்|பழனி)", re.I), "lat": 10.3624, "lon": 77.9695},
+    "Erode": {"pat": re.compile(r"(erode|gobichettipalayam|bhavani|sathyamangalam|ஈரோடு|பவானி)", re.I), "lat": 11.3410, "lon": 77.7172},
+    "Kallakurichi": {"pat": re.compile(r"(kallakurichi|ulundurpet|sankarapuram|கள்ளக்குறிச்சி)", re.I), "lat": 11.7384, "lon": 78.9639},
+    "Kancheepuram": {"pat": re.compile(r"(kancheepuram|kanchipuram|sriperumbudur|காஞ்சிபுரம்|ஸ்ரீபெரும்புதூர்)", re.I), "lat": 12.8342, "lon": 79.7036},
+    "Kanniyakumari": {"pat": re.compile(r"(kanyakumari|kanniyakumari|nagercoil|marthandam|கன்னியாகுமரி|நாகர்கோவில்)", re.I), "lat": 8.0883, "lon": 77.5385},
+    "Karur": {"pat": re.compile(r"(karur|kulithalai|கரூர்)", re.I), "lat": 10.9601, "lon": 78.0766},
+    "Krishnagiri": {"pat": re.compile(r"(krishnagiri|hosur|கிருஷ்ணகிரி|ஓசூர்)", re.I), "lat": 12.5186, "lon": 78.2137},
+    "Madurai": {"pat": re.compile(r"(madurai|melur|thirumangalam|usilampatti|மதுரை)", re.I), "lat": 9.9252, "lon": 78.1198},
+    "Mayiladuthurai": {"pat": re.compile(r"(mayiladuthurai|sirkazhi|மயிலாடுதுறை|சீர்காழி)", re.I), "lat": 11.1018, "lon": 79.6526},
+    "Nagapattinam": {"pat": re.compile(r"(nagapattinam|velankanni|vedaranyam|நாகப்பட்டினம்)", re.I), "lat": 10.7672, "lon": 79.8449},
+    "Namakkal": {"pat": re.compile(r"(namakkal|tiruchengode|rasipuram|நாமக்கல்|திருச்செங்கோடு)", re.I), "lat": 11.2189, "lon": 78.1674},
+    "Nilgiris": {"pat": re.compile(r"(nilgiris|ooty|udhagamandalam|coonoor|gudalur|நீலகிரி|ஊட்டி)", re.I), "lat": 11.4102, "lon": 76.6950},
+    "Perambalur": {"pat": re.compile(r"(perambalur|பெரம்பலூர்)", re.I), "lat": 11.2342, "lon": 78.8807},
+    "Pudukkottai": {"pat": re.compile(r"(pudukkottai|aranthangi|புதுக்கோட்டை)", re.I), "lat": 10.3797, "lon": 78.8208},
+    "Ramanathapuram": {"pat": re.compile(r"(ramanathapuram|ramnad|rameswaram|paramakudi|ராமநாதபுரம்|ராமேஸ்வரம்)", re.I), "lat": 9.3639, "lon": 78.8395},
+    "Ranipet": {"pat": re.compile(r"(ranipet|arakkonam|arcot|walajah|ராணிப்பேட்டை|அரக்கோணம்)", re.I), "lat": 12.9273, "lon": 79.3330},
+    "Salem": {"pat": re.compile(r"(salem|mettur|attur|yercaud|சேலம்|மேட்டூர்)", re.I), "lat": 11.6643, "lon": 78.1460},
+    "Sivaganga": {"pat": re.compile(r"(sivaganga|sivagangai|karaikudi|சிவகங்கை|காரைக்குடி)", re.I), "lat": 9.8433, "lon": 78.4809},
+    "Tenkasi": {"pat": re.compile(r"(tenkasi|courtallam|sankarankovil|தென்காசி)", re.I), "lat": 8.9594, "lon": 77.3161},
+    "Thanjavur": {"pat": re.compile(r"(thanjavur|tanjore|kumbakonam|pattukkottai|தஞ்சாவூர்|கும்பகோணம்)", re.I), "lat": 10.7870, "lon": 79.1378},
+    "Theni": {"pat": re.compile(r"(theni|bodinayakanur|periyakulam|cumbum|தேனி)", re.I), "lat": 10.0104, "lon": 77.4768},
+    "Thoothukudi": {"pat": re.compile(r"(thoothukudi|tuticorin|kovilpatti|tiruchendur|தூத்துக்குடி|கோவில்பட்டி)", re.I), "lat": 8.7642, "lon": 78.1348},
+    "Tiruchirappalli": {"pat": re.compile(r"(tiruchirappalli|trichy|srirangam|manapparai|திருச்சி|திருச்சிராப்பள்ளி)", re.I), "lat": 10.7905, "lon": 78.7047},
+    "Tirunelveli": {"pat": re.compile(r"(tirunelveli|nellai|ambasamudram|திருநெல்வேலி|நெல்லை)", re.I), "lat": 8.7139, "lon": 77.7567},
+    "Tirupathur": {"pat": re.compile(r"(tirupathur|tirupattur|vaniyambadi|ambur|திருப்பத்தூர்|ஆம்பூர்)", re.I), "lat": 12.4950, "lon": 78.5678},
+    "Tiruppur": {"pat": re.compile(r"(tiruppur|tirupur|udumalpet|palladam|திருப்பூர்)", re.I), "lat": 11.1085, "lon": 77.3411},
+    "Tiruvallur": {"pat": re.compile(r"(tiruvallur|thiruvallur|avadi|ponneri|gummidipoondi|திருவள்ளூர்|ஆவடி)", re.I), "lat": 13.1438, "lon": 79.9129},
+    "Tiruvannamalai": {"pat": re.compile(r"(tiruvannamalai|thiruvannamalai|arni|cheyyar|திருவண்ணாமலை)", re.I), "lat": 12.2253, "lon": 79.0747},
+    "Tiruvarur": {"pat": re.compile(r"(tiruvarur|thiruvarur|mannargudi|திருவாரூர்)", re.I), "lat": 10.7725, "lon": 79.6368},
+    "Vellore": {"pat": re.compile(r"(vellore|katpadi|gudiyatham|வேலூர்|காட்பாடி)", re.I), "lat": 12.9165, "lon": 79.1325},
+    "Viluppuram": {"pat": re.compile(r"(viluppuram|villupuram|tindivanam|விழுப்புரம்|திண்டிவனம்)", re.I), "lat": 11.9401, "lon": 79.4861},
+    "Virudhunagar": {"pat": re.compile(r"(virudhunagar|sivakasi|rajapalayam|aruppukkottai|விருதுநகர்|சிவகாசி)", re.I), "lat": 9.5680, "lon": 77.9624},
 }
 
 
 def detect_district_38(text: str) -> str:
-    for dist_name, pattern in TN_38_DISTRICTS.items():
-        if pattern.search(text):
+    for dist_name, meta in TN_38_DISTRICTS_META.items():
+        if meta["pat"].search(text):
             return dist_name
     return "Statewide / Unspecified"
 
@@ -212,7 +214,6 @@ EXCLUDE_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
-# Epidemiological Signal Classifiers (NPCCHH / IHIP aligned)
 MORTALITY_SIGNAL_PATTERN = re.compile(
     r"(died|death|deaths|fatal|fatality|succumb|killed|claim[s]?\s+life|collapses\s+dead|"
     r"வெயில்\s*பலி|உயிரிழப்பு|உயிரிழந்தார்|பலி|மரணம்)",
@@ -238,8 +239,6 @@ VULNERABLE_GROUP_PATTERNS = {
 def classify_epi_signal(title: str, summary: str = ""):
     """Assigns NPCCHH/IHIP event-based surveillance signal category & vulnerable group."""
     text = f"{title} {summary}"
-
-    # Detect vulnerable population tags
     vuln_hits = [label for label, pat in VULNERABLE_GROUP_PATTERNS.items() if pat.search(text)]
     vuln_str = ", ".join(vuln_hits) if vuln_hits else "General Population"
 
@@ -260,7 +259,7 @@ def is_relevant_hri(title: str, summary: str = "") -> bool:
 
 
 # =============================================================================
-# 5. TRIPLE-RSS FETCHER (DAILY & MONTHLY)
+# 5. UNIFIED TRIPLE-RSS FETCHER (100% SYNCED DAILY + MONTHLY DATA)
 # =============================================================================
 def build_google_news_rss(query_text: str, lang: str = "en-IN", ceid: str = "IN:en") -> str:
     params = urlencode({"q": query_text, "hl": lang, "gl": "IN", "ceid": ceid})
@@ -273,126 +272,16 @@ def get_hindu_live_rss() -> str:
     return urlunparse(("https", host, "/news/national/tamil-nadu/feeder/default.rss", "", "", ""))
 
 
-@st.cache_data(ttl=900, show_spinner=False)
-def fetch_triple_rss(selected_date_iso: str, is_today: bool):
-    sel_dt = datetime.strptime(selected_date_iso, "%Y-%m-%d").date()
-    after_iso = (sel_dt - timedelta(days=1)).strftime("%Y-%m-%d")
-    before_iso = (sel_dt + timedelta(days=2)).strftime("%Y-%m-%d")
-    date_filter = f"after:{after_iso} before:{before_iso}"
-
-    en_q = (
-        '("Tamil Nadu" OR Chennai OR Coimbatore OR Madurai OR Trichy OR Salem OR Vellore) AND '
-        '(heatstroke OR "heat stroke" OR sunstroke OR "heat exhaustion" OR '
-        'heatwave OR "heat wave" OR dehydration OR "extreme heat") '
-        f"{date_filter}"
-    )
-
-    ta_q = (
-        '("தமிழ்நாடு" OR "சென்னை" OR "கோவை" OR "மதுரை" OR "திருச்சி") AND '
-        '("வெப்ப அலை" OR "வெயில் தாக்கம்" OR "சூரிய வெப்பம்" OR '
-        '"அக்னி நட்சத்திரம்" OR "கத்திரி வெயில்" OR "வெயில்") '
-        f"{date_filter}"
-    )
-
-    if is_today:
-        hindu_url = get_hindu_live_rss()
-    else:
-        hindu_site = ".".join(["thehindu", "com"])
-        hindu_q = (
-            f'site:{hindu_site} ("Tamil Nadu" OR Chennai OR Coimbatore OR Madurai) AND '
-            '(heatstroke OR "heat wave" OR heatwave OR sunstroke OR dehydration OR "extreme heat") '
-            f"{date_filter}"
-        )
-        hindu_url = build_google_news_rss(hindu_q, lang="en-IN", ceid="IN:en")
-
-    feeds = [
-        {"name": "Google News (EN)", "lang": "English", "url": build_google_news_rss(en_q, "en-IN", "IN:en")},
-        {"name": "Google News (TA)", "lang": "Tamil", "url": build_google_news_rss(ta_q, "ta", "IN:ta")},
-        {"name": "The Hindu (TN)", "lang": "English", "url": hindu_url},
-    ]
-
-    headers = {
-        "User-Agent": (
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-        )
-    }
-
-    raw_counts = {}
-    matched_rows = []
-    seen_titles = set()
-
-    for feed in feeds:
-        try:
-            resp = requests.get(feed["url"], headers=headers, timeout=15)
-            parsed = feedparser.parse(resp.content)
-        except Exception as e:
-            raw_counts[feed["name"]] = f"Err ({type(e).__name__})"
-            continue
-
-        entries = getattr(parsed, "entries", [])
-        raw_counts[feed["name"]] = len(entries)
-
-        for entry in entries:
-            title = entry.get("title", "").strip()
-            summary = entry.get("summary", "").strip()
-            link = entry.get("link", "")
-            pub_date_raw = entry.get("published", "")
-
-            if not is_relevant_hri(title, summary):
-                continue
-
-            pub_struct = entry.get("published_parsed")
-            if pub_struct:
-                dt_utc = datetime(*pub_struct[:6], tzinfo=timezone.utc)
-                dt_ist = dt_utc.astimezone(IST)
-                if abs((dt_ist.date() - sel_dt).days) > 1:
-                    continue
-                display_date = dt_ist.strftime("%a, %d %b %Y %H:%M:%S IST")
-                sort_ts = dt_ist.timestamp()
-            else:
-                display_date = pub_date_raw
-                sort_ts = 0.0
-
-            title_key = title.lower()
-            if title_key in seen_titles:
-                continue
-            seen_titles.add(title_key)
-
-            district = detect_district_38(f"{title} {summary}")
-            signal_cat, vuln_grp = classify_epi_signal(title, summary)
-
-            matched_rows.append(
-                {
-                    "Date": display_date,
-                    "Signal Category": signal_cat,
-                    "District (38)": district,
-                    "Vulnerable Group": vuln_grp,
-                    "Headline": title,
-                    "Article": link,
-                    "Language": feed["lang"],
-                    "RSS Source": feed["name"],
-                    "Verification Status": "Pending Review",
-                    "_sort_ts": sort_ts,
-                }
-            )
-
-    matched_rows.sort(key=lambda x: x["_sort_ts"], reverse=True)
-    for row in matched_rows:
-        row.pop("_sort_ts", None)
-
-    return matched_rows, raw_counts
-
-
-@st.cache_data(ttl=1800, show_spinner=False)
-def fetch_monthly_summary(year: int, month: int):
-    """Fetches a month-wide summary of TN HRI articles with full epidemiological tags."""
+@st.cache_data(ttl=1200, show_spinner=False)
+def fetch_monthly_surveillance_pool(year: int, month: int):
+    """Fetches the full month pool across Triple-RSS so Daily & Monthly views match 100%."""
     last_day = calendar.monthrange(year, month)[1]
     start_dt = datetime(year, month, 1, tzinfo=IST).date()
-    end_dt = min(datetime(year, month, last_day, tzinfo=IST).date(), get_live_ist_today())
+    today_now = get_live_ist_today()
+    end_dt = min(datetime(year, month, last_day, tzinfo=IST).date(), today_now)
 
     if start_dt > end_dt:
-        return pd.DataFrame()
+        return pd.DataFrame(), {"Google News (EN)": 0, "Google News (TA)": 0, "The Hindu (TN)": 0}
 
     date_filter = f"after:{start_dt.strftime('%Y-%m-%d')} before:{(end_dt + timedelta(days=1)).strftime('%Y-%m-%d')}"
 
@@ -420,6 +309,10 @@ def fetch_monthly_summary(year: int, month: int):
         {"name": "The Hindu (TN)", "lang": "English", "url": build_google_news_rss(hindu_q, "en-IN", "IN:en")},
     ]
 
+    # If viewing current month, also include live The Hindu TN RSS for immediate same-day items
+    if year == today_now.year and month == today_now.month:
+        feed_specs.append({"name": "The Hindu (TN)", "lang": "English", "url": get_hindu_live_rss()})
+
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -427,6 +320,7 @@ def fetch_monthly_summary(year: int, month: int):
         )
     }
 
+    raw_counts = {"Google News (EN)": 0, "Google News (TA)": 0, "The Hindu (TN)": 0}
     seen_titles = set()
     records = []
 
@@ -437,15 +331,20 @@ def fetch_monthly_summary(year: int, month: int):
         except Exception:
             continue
 
-        for entry in getattr(parsed, "entries", []):
+        entries = getattr(parsed, "entries", [])
+        raw_counts[spec["name"]] = raw_counts.get(spec["name"], 0) + len(entries)
+
+        for entry in entries:
             title = entry.get("title", "").strip()
             summary = entry.get("summary", "").strip()
             link = entry.get("link", "")
             if not is_relevant_hri(title, summary):
                 continue
-            if title.lower() in seen_titles:
+
+            title_key = title.lower()
+            if title_key in seen_titles:
                 continue
-            seen_titles.add(title.lower())
+            seen_titles.add(title_key)
 
             pub_struct = entry.get("published_parsed")
             if pub_struct:
@@ -455,6 +354,7 @@ def fetch_monthly_summary(year: int, month: int):
                     records.append(
                         {
                             "Date": dt_ist.strftime("%Y-%m-%d"),
+                            "Timestamp IST": dt_ist.strftime("%a, %d %b %Y %H:%M IST"),
                             "Signal Category": signal_cat,
                             "District (38)": detect_district_38(f"{title} {summary}"),
                             "Vulnerable Group": vuln_grp,
@@ -463,13 +363,15 @@ def fetch_monthly_summary(year: int, month: int):
                             "Language": spec["lang"],
                             "RSS Source": spec["name"],
                             "Verification Status": "Pending Review",
+                            "Epidemiologist Notes": "",
+                            "_sort_ts": dt_ist.timestamp(),
                         }
                     )
 
     df_out = pd.DataFrame(records)
     if not df_out.empty:
-        df_out = df_out.sort_values(by="Date", ascending=False).reset_index(drop=True)
-    return df_out
+        df_out = df_out.sort_values(by="_sort_ts", ascending=False).drop(columns=["_sort_ts"]).reset_index(drop=True)
+    return df_out, raw_counts
 
 
 # =============================================================================
@@ -503,7 +405,7 @@ title_col, nav_col = st.columns([3, 2], vertical_alignment="center")
 
 with title_col:
     st.title("Tamil Nadu Heat-Related Illness News (Triple-RSS)")
-    st.caption("Event-Based Surveillance (EBS) aligned with MoHFW / NPCCHH / IHIP Guidelines")
+    st.caption("ICMR-NIE Event-Based Surveillance (EBS) aligned with MoHFW / NPCCHH / IHIP Guidelines")
 
 with nav_col:
     c1, c2, c3, c4 = st.columns([1, 2, 1, 1], vertical_alignment="bottom")
@@ -547,14 +449,16 @@ with nav_col:
             st.session_state.selected_date = today_ist
             st.rerun()
 
+sel_year = st.session_state.selected_date.year
+sel_month = st.session_state.selected_date.month
 selected_iso = st.session_state.selected_date.strftime("%Y-%m-%d")
-is_viewing_today = st.session_state.selected_date == today_ist
+month_label = st.session_state.selected_date.strftime("%B %Y")
 
-with st.spinner(f"Fetching & classifying Triple-RSS surveillance feeds for {selected_iso}..."):
-    articles, counts = fetch_triple_rss(selected_iso, is_viewing_today)
+with st.spinner(f"Loading & classifying Triple-RSS surveillance data for {month_label}..."):
+    raw_month_df, counts = fetch_monthly_surveillance_pool(sel_year, sel_month)
 
 # Unified Epidemiological Filter Dropdowns (All 38 Districts + Signal Type + Language + Source)
-district_options = ["All 38 Districts"] + sorted(list(TN_38_DISTRICTS.keys())) + ["Statewide / Unspecified"]
+district_options = ["All 38 Districts"] + sorted(list(TN_38_DISTRICTS_META.keys())) + ["Statewide / Unspecified"]
 signal_options = [
     "All Signals",
     "🔴 Mortality Signal",
@@ -565,7 +469,7 @@ signal_options = [
 lang_options = ["All Languages", "English", "Tamil"]
 source_options = ["All Sources", "Google News (EN)", "Google News (TA)", "The Hindu (TN)"]
 
-f_col1, f_col2, f_col3, f_col4, f_col5 = st.columns([1.4, 1.4, 1.0, 1.2, 1.1], vertical_alignment="bottom")
+f_col1, f_col2, f_col3, f_col4 = st.columns([1.4, 1.4, 1.1, 1.2], vertical_alignment="bottom")
 
 with f_col1:
     selected_district = st.selectbox("District (All 38 TN)", district_options, key="global_district_filter")
@@ -580,104 +484,180 @@ with f_col4:
     selected_source = st.selectbox("RSS Source", source_options, key="global_source_filter")
 
 
-def apply_filters(rows_list):
-    out = rows_list
+def filter_surveillance_df(df_in: pd.DataFrame) -> pd.DataFrame:
+    if df_in.empty:
+        return df_in
+    out = df_in.copy()
     if selected_district != "All 38 Districts":
-        out = [r for r in out if r.get("District (38)") == selected_district]
+        out = out[out["District (38)"] == selected_district]
     if selected_signal != "All Signals":
-        out = [r for r in out if r.get("Signal Category") == selected_signal]
+        out = out[out["Signal Category"] == selected_signal]
     if selected_lang != "All Languages":
-        out = [r for r in out if r.get("Language") == selected_lang]
+        out = out[out["Language"] == selected_lang]
     if selected_source != "All Sources":
-        out = [r for r in out if r.get("RSS Source") == selected_source]
-    return out
+        out = out[out["RSS Source"] == selected_source]
+    return out.reset_index(drop=True)
 
 
-filtered_articles = apply_filters(articles)
-
-with f_col5:
-    if filtered_articles:
-        csv_bytes = pd.DataFrame(filtered_articles).to_csv(index=False).encode("utf-8-sig")
-        st.download_button(
-            label="⬇️ IHIP Line-List CSV",
-            data=csv_bytes,
-            file_name=f"ICMR_NIE_TN_HRI_LineList_{selected_iso}.csv",
-            mime="text/csv",
-            use_container_width=True,
-        )
-    else:
-        st.button("⬇️ IHIP Line-List CSV", disabled=True, use_container_width=True)
+month_df = filter_surveillance_df(raw_month_df)
+daily_df = month_df[month_df["Date"] == selected_iso].reset_index(drop=True) if not month_df.empty else pd.DataFrame()
 
 st.caption(
-    f"**Date:** {selected_iso} &nbsp;|&nbsp; "
-    f"**Showing:** {len(filtered_articles)} of {len(articles)} matched &nbsp;|&nbsp; "
-    f"Raw scanned — Google News (EN): {counts.get('Google News (EN)', 0)} | "
+    f"**Selected Date:** {selected_iso} ({len(daily_df)} signals) &nbsp;|&nbsp; "
+    f"**{month_label} Total:** {len(month_df)} signals &nbsp;|&nbsp; "
+    f"Raw month items scanned — Google News (EN): {counts.get('Google News (EN)', 0)} | "
     f"Google News (TA): {counts.get('Google News (TA)', 0)} | "
     f"The Hindu (TN): {counts.get('The Hindu (TN)', 0)}"
 )
 
+# Shared Column Config for Editable Epidemiologist Verification Table
+VERIFICATION_COLUMN_CONFIG = {
+    "Article": st.column_config.LinkColumn("Article", display_text="Open"),
+    "Headline": st.column_config.TextColumn("Headline", width="large", disabled=True),
+    "Date": st.column_config.TextColumn("Date", width="small", disabled=True),
+    "Timestamp IST": st.column_config.TextColumn("Timestamp IST", width="medium", disabled=True),
+    "Signal Category": st.column_config.TextColumn("Signal Category", width="medium", disabled=True),
+    "District (38)": st.column_config.TextColumn("District (38)", width="small", disabled=True),
+    "Vulnerable Group": st.column_config.TextColumn("Vulnerable Group", width="medium", disabled=True),
+    "Language": st.column_config.TextColumn("Language", width="small", disabled=True),
+    "RSS Source": st.column_config.TextColumn("RSS Source", width="small", disabled=True),
+    "Verification Status": st.column_config.SelectboxColumn(
+        "Verification Status",
+        options=["Pending Review", "Confirmed HRI", "Under Investigation", "False Positive", "Duplicate"],
+        required=True,
+        width="medium",
+    ),
+    "Epidemiologist Notes": st.column_config.TextColumn(
+        "Epidemiologist Notes",
+        help="Add case verification notes, PHC/hospital details, or remarks",
+        width="medium",
+    ),
+}
+
 # =============================================================================
-# 8. DAILY SURVEILLANCE FEED & MONTHLY EPI-CURVE SUMMARY TABS
+# 8. DAILY SURVEILLANCE FEED & CLICKABLE MONTHLY EPI-CURVE TABS
 # =============================================================================
 tab_daily, tab_monthly = st.tabs(
     [
-        f"📰 Daily Surveillance Feed ({selected_iso})",
-        f"📈 Monthly Epi-Curve & Hotspots ({st.session_state.selected_date.strftime('%B %Y')})",
+        f"📰 Daily Surveillance Feed ({selected_iso} • {len(daily_df)})",
+        f"📈 Monthly Epi-Curve, Map & Hotspots ({month_label} • {len(month_df)})",
     ]
 )
 
 with tab_daily:
-    if filtered_articles:
-        df = pd.DataFrame(filtered_articles)
-        st.dataframe(
-            df,
+    if not daily_df.empty:
+        st.caption("✏️ *Tip: Click any cell in **Verification Status** or **Epidemiologist Notes** to annotate before exporting.*")
+        edited_daily_df = st.data_editor(
+            daily_df,
             use_container_width=True,
             hide_index=True,
-            column_config={
-                "Article": st.column_config.LinkColumn("Article", display_text="Open"),
-                "Headline": st.column_config.TextColumn("Headline", width="large"),
-                "Signal Category": st.column_config.TextColumn("Signal Category", width="medium"),
-                "District (38)": st.column_config.TextColumn("District (38)", width="small"),
-            },
+            column_config=VERIFICATION_COLUMN_CONFIG,
+            key=f"daily_editor_{selected_iso}_{selected_district}_{selected_signal}_{selected_lang}_{selected_source}",
+        )
+        d_csv = edited_daily_df.to_csv(index=False).encode("utf-8-sig")
+        st.download_button(
+            label="⬇️ Export Verified Daily IHIP Line-List (CSV)",
+            data=d_csv,
+            file_name=f"ICMR_NIE_TN_HRI_Daily_{selected_iso}.csv",
+            mime="text/csv",
         )
     else:
         st.info(
-            f"No Heat-Related Illness signals found for **{selected_iso}** with current filters "
-            f"({selected_district} | {selected_signal} | {selected_lang} | {selected_source})."
+            f"No Heat-Related Illness signals recorded on **{selected_iso}** for current filters. "
+            "Switch to the **Monthly Epi-Curve** tab to see all active reporting dates in this month."
         )
 
 with tab_monthly:
-    sel_year = st.session_state.selected_date.year
-    sel_month = st.session_state.selected_date.month
-    month_label = st.session_state.selected_date.strftime("%B %Y")
-
-    with st.spinner(f"Building monthly epidemiological summary for {month_label}..."):
-        raw_month_df = fetch_monthly_summary(sel_year, sel_month)
-
-    month_df = raw_month_df.copy()
-    if not month_df.empty:
-        if selected_district != "All 38 Districts":
-            month_df = month_df[month_df["District (38)"] == selected_district]
-        if selected_signal != "All Signals":
-            month_df = month_df[month_df["Signal Category"] == selected_signal]
-        if selected_lang != "All Languages":
-            month_df = month_df[month_df["Language"] == selected_lang]
-        if selected_source != "All Sources":
-            month_df = month_df[month_df["RSS Source"] == selected_source]
-        month_df = month_df.reset_index(drop=True)
-
     if not month_df.empty:
         mortality_cnt = int((month_df["Signal Category"] == "🔴 Mortality Signal").sum())
         morbidity_cnt = int((month_df["Signal Category"] == "🟠 Morbidity / Clinical").sum())
+        vuln_cnt = int((month_df["Signal Category"] == "🟡 Vulnerable Group Alert").sum())
         top_dist = month_df["District (38)"].value_counts().idxmax()
+        top_dist_cnt = int(month_df["District (38)"].value_counts().max())
 
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Total HRI Signals", len(month_df))
-        m2.metric("🔴 Suspected Mortality Signals", mortality_cnt)
-        m3.metric("🟠 Clinical / Morbidity Signals", morbidity_cnt)
-        m4.metric("Top Hotspot District", top_dist)
+        # CLICKABLE KPI CARDS: Clicking any button filters the table below immediately
+        st.caption("👆 **Click any KPI card below to filter the surveillance line-list directly to those signals:**")
+        k1, k2, k3, k4, k5 = st.columns(5)
 
-        st.subheader(f"Epidemic Curve (Daily Signals by Severity) — {month_label}")
+        with k1:
+            if st.button(
+                f"📊 Total HRI Signals\n### {len(month_df)}",
+                use_container_width=True,
+                type="primary" if st.session_state.monthly_kpi_filter == "ALL" else "secondary",
+            ):
+                st.session_state.monthly_kpi_filter = "ALL"
+                st.rerun()
+
+        with k2:
+            if st.button(
+                f"🔴 Mortality Signals\n### {mortality_cnt}",
+                use_container_width=True,
+                type="primary" if st.session_state.monthly_kpi_filter == "MORTALITY" else "secondary",
+            ):
+                st.session_state.monthly_kpi_filter = "MORTALITY"
+                st.rerun()
+
+        with k3:
+            if st.button(
+                f"🟠 Clinical / Morbidity\n### {morbidity_cnt}",
+                use_container_width=True,
+                type="primary" if st.session_state.monthly_kpi_filter == "MORBIDITY" else "secondary",
+            ):
+                st.session_state.monthly_kpi_filter = "MORBIDITY"
+                st.rerun()
+
+        with k4:
+            if st.button(
+                f"🟡 Vulnerable Groups\n### {vuln_cnt}",
+                use_container_width=True,
+                type="primary" if st.session_state.monthly_kpi_filter == "VULNERABLE" else "secondary",
+            ):
+                st.session_state.monthly_kpi_filter = "VULNERABLE"
+                st.rerun()
+
+        with k5:
+            if st.button(
+                f"📍 Hotspot: {top_dist}\n### {top_dist_cnt} signals",
+                use_container_width=True,
+                type="primary" if st.session_state.monthly_kpi_filter == "HOTSPOT" else "secondary",
+            ):
+                st.session_state.monthly_kpi_filter = "HOTSPOT"
+                st.rerun()
+
+        # Apply active KPI card filter
+        kpi_mode = st.session_state.monthly_kpi_filter
+        if kpi_mode == "MORTALITY":
+            kpi_filtered_df = month_df[month_df["Signal Category"] == "🔴 Mortality Signal"]
+            active_badge = "🔴 Suspected Mortality Signals"
+        elif kpi_mode == "MORBIDITY":
+            kpi_filtered_df = month_df[month_df["Signal Category"] == "🟠 Morbidity / Clinical"]
+            active_badge = "🟠 Clinical / Morbidity Signals"
+        elif kpi_mode == "VULNERABLE":
+            kpi_filtered_df = month_df[month_df["Signal Category"] == "🟡 Vulnerable Group Alert"]
+            active_badge = "🟡 Vulnerable Group Alerts"
+        elif kpi_mode == "HOTSPOT":
+            kpi_filtered_df = month_df[month_df["District (38)"] == top_dist]
+            active_badge = f"📍 Hotspot District: {top_dist}"
+        else:
+            kpi_filtered_df = month_df
+            active_badge = "All Monthly Signals"
+
+        # ---------------------------------------------------------------------
+        # EPI-CURVE + ANOMALY SURGE ALERT
+        # ---------------------------------------------------------------------
+        st.subheader(f"Epidemic Curve & 7-Day Rolling Baseline — {month_label}")
+        daily_totals = month_df.groupby("Date").size().sort_index()
+        rolling_mean = daily_totals.rolling(window=7, min_periods=1).mean()
+        rolling_std = daily_totals.rolling(window=7, min_periods=2).std().fillna(0)
+        surge_threshold = rolling_mean + 2 * rolling_std
+        surge_days = daily_totals[daily_totals > surge_threshold].index.tolist()
+
+        if surge_days:
+            st.warning(
+                f"⚠️ **Media Signal Surge Detected (+2 SD above 7-day rolling baseline):** "
+                f"{', '.join(surge_days)}"
+            )
+
         epi_pivot = (
             month_df.pivot_table(
                 index="Date",
@@ -690,9 +670,13 @@ with tab_monthly:
         )
         st.bar_chart(epi_pivot)
 
-        # Reliable Day Dropdown for Inspecting & Opening Monthly Articles
-        all_days_label = f"All Days in {month_label} ({len(month_df)} articles)"
-        day_counts_map = month_df["Date"].value_counts().to_dict()
+        # ---------------------------------------------------------------------
+        # CLICKABLE & EDITABLE SURVEILLANCE LINE-LIST (DRILLDOWN)
+        # ---------------------------------------------------------------------
+        st.subheader(f"Surveillance Line-List — Filter: {active_badge} ({len(kpi_filtered_df)} items)")
+
+        all_days_label = f"All Matching Days ({len(kpi_filtered_df)} articles)"
+        day_counts_map = kpi_filtered_df["Date"].value_counts().to_dict() if not kpi_filtered_df.empty else {}
         sorted_days = sorted(day_counts_map.keys(), reverse=True)
         day_options = [all_days_label] + [
             f"{d} ({day_counts_map[d]} {'article' if day_counts_map[d] == 1 else 'articles'})"
@@ -702,41 +686,43 @@ with tab_monthly:
         ctrl1, ctrl2 = st.columns([3, 1], vertical_alignment="bottom")
         with ctrl1:
             chosen_option = st.selectbox(
-                "Select Day in Month to View Clickable Articles",
+                "Filter Further by Date",
                 day_options,
-                key=f"monthly_day_select_{sel_year}_{sel_month}_{selected_district}_{selected_signal}_{selected_lang}_{selected_source}",
+                key=f"monthly_day_select_{sel_year}_{sel_month}_{kpi_mode}_{selected_district}_{selected_signal}_{selected_lang}_{selected_source}",
             )
 
-        if chosen_option == all_days_label:
-            display_month_df = month_df
+        if chosen_option == all_days_label or kpi_filtered_df.empty:
+            display_month_df = kpi_filtered_df.reset_index(drop=True)
         else:
             target_day_str = chosen_option.split(" ")[0]
-            display_month_df = month_df[month_df["Date"] == target_day_str].reset_index(drop=True)
+            display_month_df = kpi_filtered_df[kpi_filtered_df["Date"] == target_day_str].reset_index(drop=True)
 
-        with ctrl2:
-            m_csv = display_month_df.to_csv(index=False).encode("utf-8-sig")
-            st.download_button(
-                label="⬇️ Monthly Line-List CSV",
-                data=m_csv,
-                file_name=f"ICMR_NIE_TN_HRI_Monthly_{sel_year}_{sel_month:02d}.csv",
-                mime="text/csv",
+        if not display_month_df.empty:
+            edited_month_df = st.data_editor(
+                display_month_df,
                 use_container_width=True,
+                hide_index=True,
+                column_config=VERIFICATION_COLUMN_CONFIG,
+                key=f"month_editor_{sel_year}_{sel_month}_{kpi_mode}_{chosen_option}",
             )
+            with ctrl2:
+                m_csv = edited_month_df.to_csv(index=False).encode("utf-8-sig")
+                st.download_button(
+                    label="⬇️ Export Verified Line-List (CSV)",
+                    data=m_csv,
+                    file_name=f"ICMR_NIE_TN_HRI_Monthly_{sel_year}_{sel_month:02d}.csv",
+                    mime="text/csv",
+                    use_container_width=True,
+                )
+        else:
+            st.info(f"No articles in **{active_badge}** for the selected filters.")
 
-        st.subheader(f"Clickable Surveillance Line-List ({len(display_month_df)} items)")
-        st.dataframe(
-            display_month_df,
-            use_container_width=True,
-            hide_index=True,
-            column_config={
-                "Article": st.column_config.LinkColumn("Article", display_text="Open"),
-                "Headline": st.column_config.TextColumn("Headline", width="large"),
-                "Signal Category": st.column_config.TextColumn("Signal Category", width="medium"),
-                "District (38)": st.column_config.TextColumn("District (38)", width="small"),
-            },
-        )
+        # ---------------------------------------------------------------------
+        # 38-DISTRICT SPATIAL HOTSPOT MAP & RANKING TABLE
+        # ---------------------------------------------------------------------
+        st.divider()
+        map_col, rank_col = st.columns([1.1, 1.3], vertical_alignment="top")
 
-        st.subheader("District Hotspot Ranking (All 38 Tamil Nadu Districts)")
         dist_summary = (
             month_df.groupby("District (38)")
             .agg(
@@ -748,7 +734,41 @@ with tab_monthly:
             .sort_values(by=["Mortality_Signals", "Morbidity_Signals", "Total_Signals"], ascending=False)
             .reset_index()
         )
-        st.dataframe(dist_summary, use_container_width=True, hide_index=True)
+
+        with map_col:
+            st.subheader("🗺️ Tamil Nadu District Hotspot Map")
+            map_rows = []
+            for _, r in dist_summary.iterrows():
+                d_name = r["District (38)"]
+                if d_name in TN_38_DISTRICTS_META:
+                    meta = TN_38_DISTRICTS_META[d_name]
+                    # Color code: Red if mortality > 0, Orange if morbidity > 0, Blue otherwise
+                    if r["Mortality_Signals"] > 0:
+                        color = "#ef4444"
+                    elif r["Morbidity_Signals"] > 0:
+                        color = "#f97316"
+                    else:
+                        color = "#3b82f6"
+                    map_rows.append(
+                        {
+                            "District": d_name,
+                            "lat": meta["lat"],
+                            "lon": meta["lon"],
+                            "size": int(r["Total_Signals"]) * 4000,
+                            "color": color,
+                        }
+                    )
+            if map_rows:
+                map_df = pd.DataFrame(map_rows)
+                st.map(map_df, latitude="lat", longitude="lon", size="size", color="color")
+                st.caption("🔴 Red = Mortality Signal | 🟠 Orange = Clinical Morbidity | 🔵 Blue = Advisory")
+            else:
+                st.info("No district-specific coordinates matched for this filter.")
+
+        with rank_col:
+            st.subheader("🏆 District Hotspot Ranking (All 38 TN)")
+            st.dataframe(dist_summary, use_container_width=True, hide_index=True)
+
     else:
         st.info(
             f"No Heat-Related Illness signals recorded in **{month_label}** "
