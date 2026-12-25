@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 import feedparser
 import pandas as pd
+import requests
 import streamlit as st
 
 # =============================================================================
@@ -71,7 +72,7 @@ def is_relevant_hri(title: str, summary: str = "") -> bool:
 
 
 # =============================================================================
-# 3. TRIPLE-RSS FETCHER (SAFE URL ENCODING)
+# 3. TRIPLE-RSS FETCHER (PROPER /rss/search ENDPOINT + USER-AGENT)
 # =============================================================================
 def build_google_news_rss(query_text: str, lang: str = "en-IN", ceid: str = "IN:en") -> str:
     base_url = "https://google.com"
@@ -127,12 +128,24 @@ def fetch_triple_rss(selected_date_iso: str, is_today: bool):
         },
     ]
 
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+        )
+    }
+
     raw_counts = {}
     matched_rows = []
     seen_titles = set()
 
     for feed in feeds:
-        parsed = feedparser.parse(feed["url"])
+        try:
+            resp = requests.get(feed["url"], headers=headers, timeout=12)
+            parsed = feedparser.parse(resp.content)
+        except Exception:
+            parsed = feedparser.parse(feed["url"])
+
         entries = getattr(parsed, "entries", [])
         raw_counts[feed["name"]] = len(entries)
 
