@@ -1,130 +1,253 @@
 import re
-from urllib.parse import quote_plus, urlunsplit
+from datetime import datetime, timedelta
+from urllib.parse import quote_plus
+from zoneinfo import ZoneInfo
+
 import feedparser
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="Tamil Nadu Heat-Related Illness News", layout="wide")
-
-en_query = quote_plus(
-    '("Tamil Nadu" OR Tamilnadu OR Chennai OR Coimbatore OR Madurai OR Tiruchirappalli '
-    'OR Trichy OR Salem OR Tirunelveli OR Vellore OR Erode OR Thoothukudi OR Thanjavur '
-    'OR Dindigul OR Tiruppur OR Cuddalore OR Villupuram OR Nagapattinam OR Kanyakumari) '
-    '("heat stroke" OR heatstroke OR sunstroke OR "heat exhaustion" '
-    'OR "heat related illness" OR "heat illness" OR "heat cramps" OR hyperthermia OR dehydration)'
-)
-ta_query = quote_plus(
-    '(தமிழ்நாடு OR தமிழகம் OR சென்னை OR கோவை OR மதுரை OR திருச்சி OR சேலம் '
-    'OR திருநெல்வேலி OR வேலூர் OR ஈரோடு OR தூத்துக்குடி OR தஞ்சாவூர் '
-    'OR திண்டுக்கல் OR திருப்பூர் OR கடலூர் OR விழுப்புரம் OR நாகப்பட்டினம் OR கன்னியாகுமரி) '
-    '("வெப்பத் தாக்குதல்" OR "வெப்ப வாதம்" OR "சூரிய வாதம்" OR "வெப்ப சோர்வு" OR வேர்க்குரு OR நீரிழப்பு)'
+# =============================================================================
+# 1. PAGE CONFIG & LIVE IST ROLLING 1-YEAR WINDOW
+# =============================================================================
+st.set_page_config(
+    page_title="Tamil Nadu Heat-Related Illness News (Triple-RSS)",
+    layout="wide",
 )
 
-GOOGLE_NEWS_HOST = ".".join(["news", "google", "com"])
-THE_HINDU_HOST = ".".join(["www", "thehindu", "com"])
+IST = ZoneInfo("Asia/Kolkata")
 
-EN_RSS_URL = urlunsplit(
-    ("https", GOOGLE_NEWS_HOST, "/rss/search", f"q={en_query}&hl=en-IN&gl=IN&ceid=IN:en", "")
-)
-TA_RSS_URL = urlunsplit(
-    ("https", GOOGLE_NEWS_HOST, "/rss/search", f"q={ta_query}&hl=ta&gl=IN&ceid=IN:ta", "")
-)
-HINDU_RSS_URL = urlunsplit(
-    ("https", THE_HINDU_HOST, "/news/national/tamil-nadu/feeder/default.rss", "", "")
-)
 
-FEEDS = [
-    ("Google News (EN)", "English", EN_RSS_URL, True),
-    ("Google News (TA)", "Tamil", TA_RSS_URL, True),
-    ("The Hindu (TN)", "English", HINDU_RSS_URL, False),
-]
+def get_live_ist_today():
+    """Always evaluates live IST date so tomorrow automatically unlocks."""
+    return datetime.now(IST).date()
 
-HEAT_ILLNESS_PATTERN = re.compile(
-    r"\b("
-    r"heat[\s-]?stroke|sun[\s-]?stroke|heat[\s-]?exhaustion|heat[\s-]?cramps?|"
-    r"heat[\s-]?syncope|heat[\s-]?rash|prickly heat|miliaria|heat[\s-]?fatigue|"
-    r"heat[\s-]?stress|heat[\s-]?related illness(?:es)?|heat[\s-]?illness(?:es)?|"
-    r"heat[\s-]?injury|heat[\s-]?collapse|heat[\s-]?wave death(?:s)?|heat[\s-]?death(?:s)?|"
-    r"heat[\s-]?fatalit(?:y|ies)|heat[\s-]?casualt(?:y|ies)|hyperthermia|"
-    r"dehydration|sunburn|died of heat|collapses? due to heat"
-    r")\b"
-    r"|வெப்பத்\s?தாக்குதல்|வெப்ப\s?வாதம்|சூரிய\s?வாதம்|வெயில்\s?தாக்குதல்"
-    r"|வெப்ப\s?சோர்வு|வெப்ப\s?அயற்சி|வெப்ப\s?பிடிப்பு|வேர்க்குரு"
-    r"|நீரிழப்பு|நீர்ச்சத்து\s?குறைபாடு|வெயில்\s?பாதிப்பு"
-    r"|வெப்பம்\s?தொடர்பான\s?நோய்|வெயிலால்\s?(?:மயக்கம்|உயிரிழப்பு|பாதிப்பு)"
-    r"|வெப்பத்தால்\s?(?:மயக்கம்|உயிரிழப்பு|பாதிப்பு)",
+
+today_ist = get_live_ist_today()
+one_year_ago = today_ist - timedelta(days=365)
+
+if "selected_date" not in st.session_state:
+    st.session_state.selected_date = today_ist
+if st.session_state.selected_date < one_year_ago:
+    st.session_state.selected_date = one_year_ago
+if st.session_state.selected_date > today_ist:
+    st.session_state.selected_date = today_ist
+
+# =============================================================================
+# 2. STRICT MOHFW / NCDC HEAT-RELATED ILLNESS KEYWORD FILTERS
+# =============================================================================
+LOCATION_PATTERN = re.compile(
+    r"(tamil\s*nadu|\btn\b|chennai|coimbatore|madurai|trichy|tiruchirappalli|"
+    r"salem|tirunelveli|vellore|erode|thoothukudi|thanjavur|kancheepuram|"
+    r"chengalpattu|tiruppur|dindigul|cuddalore|villupuram|karur|namakkal|"
+    r"தமிழ்நாடு|தமிழகம்|சென்னை|கோவை|மதுரை|திருச்சி|சேலம்|வேலூர்)",
     re.IGNORECASE,
 )
 
-EXCLUDE_HEADLINE_PATTERN = re.compile(
-    r"\b("
-    r"dengue|malaria|chikungunya|typhoid|cholera|jaundice|leptospirosis|"
-    r"flu|influenza|covid|coronavirus|nipah|mpox|tuberculosis|rabies|"
-    r"temple|high court|audit|cricket|cinema"
-    r")\b",
+HRI_PATTERN = re.compile(
+    r"(heat\s*stroke|sun\s*stroke|heat\s*exhaustion|heat\s*cramps|"
+    r"heat\s*syncope|heat\s*rash|heat\s*oedema|heat\s*edema|heat\s*tetany|"
+    r"heat\s*stress|heat[-\s]related\s*illness|hyperpyrexia|hyperthermia|"
+    r"dehydration|oral\s*rehydration|\bors\b|heat\s*wave|extreme\s*heat|"
+    r"severe\s*heat|scorching\s*heat|imd\s*heat|heat\s*advisory|heat\s*alert|"
+    r"mercury\s*level|4[0-6]\s*°?c|10[4-9]\s*°?f|"
+    r"வெப்ப\s*அலை|வெயில்\s*தாக்கம்|சூரிய\s*வெப்பம்|நீர்ச்சத்து\s*குறைபாடு|"
+    r"வெயில்\s*பலி|வெப்பத்தாக்கு|அக்னி\s*நட்சத்திரம்|கத்திரி\s*வெயில்)",
+    re.IGNORECASE,
+)
+
+EXCLUDE_PATTERN = re.compile(
+    r"(election\s*heat|political\s*heat|heat\s*of\s*the\s*moment|"
+    r"auction|\bipl\b|cricket|box\s*office|trailer)",
     re.IGNORECASE,
 )
 
 
-@st.cache_data(ttl=900)
-def fetch_rows(cache_version=2):
-    items = []
-    counts = {}
-    for source_name, language, url, prefiltered in FEEDS:
-        try:
-            parsed = feedparser.parse(url, agent="Mozilla/5.0")
-            counts[source_name] = len(parsed.entries)
-        except Exception as exc:
-            counts[source_name] = f"error ({type(exc).__name__})"
-            continue
-        for entry in parsed.entries:
-            items.append(
+def is_relevant_hri(title: str, summary: str = "") -> bool:
+    combined = f"{title} {summary}"
+    if EXCLUDE_PATTERN.search(combined):
+        return False
+    return bool(LOCATION_PATTERN.search(combined) and HRI_PATTERN.search(combined))
+
+
+# =============================================================================
+# 3. TRIPLE-RSS FETCHER (CACHED PER DATE)
+# =============================================================================
+@st.cache_data(ttl=900, show_spinner=False)
+def fetch_triple_rss(selected_date_iso: str, is_today: bool):
+    sel_dt = datetime.strptime(selected_date_iso, "%Y-%m-%d").date()
+    next_date_iso = (sel_dt + timedelta(days=1)).strftime("%Y-%m-%d")
+    date_op = f"+after:{selected_date_iso}+before:{next_date_iso}"
+
+    en_query = (
+        quote_plus(
+            '("Tamil Nadu" OR Chennai OR Coimbatore OR Madurai OR Trichy) AND '
+            '(heatstroke OR "heat stroke" OR sunstroke OR "heat exhaustion" OR '
+            'heatwave OR "heat wave" OR dehydration OR "extreme heat")'
+        )
+        + date_op
+    )
+
+    ta_query = (
+        quote_plus(
+            '("தமிழ்நாடு" OR "சென்னை" OR "கோவை" OR "மதுரை") AND '
+            '("வெப்ப அலை" OR "வெயில் தாக்கம்" OR "சூரிய வெப்பம்" OR '
+            '"நீர்ச்சத்து குறைபாடு" OR "வெயில் பலி" OR "வெப்பத்தாக்கு")'
+        )
+        + date_op
+    )
+
+    if is_today:
+        hindu_url = "https://thehindu.com"
+    else:
+        hindu_query = (
+            quote_plus(
+                'site:thehindu.com ("Tamil Nadu" OR Chennai) AND '
+                '(heatstroke OR "heat wave" OR heatwave OR sunstroke OR dehydration OR "extreme heat")'
+            )
+            + date_op
+        )
+        hindu_url = f"https://google.com{hindu_query}&hl=en-IN&gl=IN&ceid=IN:en"
+
+    feeds = [
+        {
+            "name": "Google News (EN)",
+            "lang": "English",
+            "url": f"https://google.com{en_query}&hl=en-IN&gl=IN&ceid=IN:en",
+        },
+        {
+            "name": "Google News (TA)",
+            "lang": "Tamil",
+            "url": f"https://google.com{ta_query}&hl=ta&gl=IN&ceid=IN:ta",
+        },
+        {
+            "name": "The Hindu (TN)",
+            "lang": "English",
+            "url": hindu_url,
+        },
+    ]
+
+    raw_counts = {}
+    matched_rows = []
+    seen_titles = set()
+
+    for feed in feeds:
+        parsed = feedparser.parse(feed["url"])
+        entries = parsed.entries
+        raw_counts[feed["name"]] = len(entries)
+
+        for entry in entries:
+            title = entry.get("title", "").strip()
+            summary = entry.get("summary", "").strip()
+            link = entry.get("link", "")
+            pub_date = entry.get("published", "")
+
+            if not is_relevant_hri(title, summary):
+                continue
+
+            title_key = title.lower()
+            if title_key in seen_titles:
+                continue
+            seen_titles.add(title_key)
+
+            pub_struct = entry.get("published_parsed")
+            sort_ts = datetime(*pub_struct[:6]).timestamp() if pub_struct else 0.0
+
+            matched_rows.append(
                 {
-                    "Date": entry.get("published", ""),
-                    "Headline": entry.get("title", "").strip(),
-                    "Article": entry.get("link", ""),
-                    "Language": language,
-                    "RSS Source": source_name,
-                    "_prefiltered": prefiltered,
+                    "Date": pub_date,
+                    "Headline": title,
+                    "Article": link,
+                    "Language": feed["lang"],
+                    "RSS Source": feed["name"],
+                    "_sort_ts": sort_ts,
                 }
             )
-    return items, counts
+
+    matched_rows.sort(key=lambda x: x["_sort_ts"], reverse=True)
+    for row in matched_rows:
+        row.pop("_sort_ts", None)
+
+    return matched_rows, raw_counts
 
 
-rows, feed_counts = fetch_rows(cache_version=2)
-df = pd.DataFrame(rows)
+# =============================================================================
+# 4. STREAMLIT UI & CALENDAR NAVIGATION
+# =============================================================================
+title_col, nav_col = st.columns([3, 2], vertical_alignment="center")
 
-if not df.empty and "Headline" in df.columns:
-    matches_heat = df["_prefiltered"] | df["Headline"].str.contains(
-        HEAT_ILLNESS_PATTERN, na=False
-    )
-    not_excluded = ~df["Headline"].str.contains(EXCLUDE_HEADLINE_PATTERN, na=False)
-    df = df[matches_heat & not_excluded].drop_duplicates(subset=["Headline"]).copy()
-    if "Date" in df.columns:
-        df["parsed_date"] = pd.to_datetime(df["Date"], errors="coerce", utc=True)
-        df = df.sort_values("parsed_date", ascending=False).drop(columns=["parsed_date"])
-    df = df.drop(columns=["_prefiltered"])
+with title_col:
+    st.title("Tamil Nadu Heat-Related Illness News (Triple-RSS)")
 
-st.subheader("Tamil Nadu Heat-Related Illness News (Triple-RSS)")
+with nav_col:
+    c1, c2, c3, c4 = st.columns([1, 2, 1, 1], vertical_alignment="bottom")
+
+    with c1:
+        if st.button(
+            "◀ Prev",
+            disabled=st.session_state.selected_date <= one_year_ago,
+            use_container_width=True,
+        ):
+            st.session_state.selected_date -= timedelta(days=1)
+            st.rerun()
+
+    with c2:
+        picked = st.date_input(
+            "Select Date (Last 1 Year)",
+            value=st.session_state.selected_date,
+            min_value=one_year_ago,
+            max_value=today_ist,
+            label_visibility="collapsed",
+        )
+        if picked != st.session_state.selected_date:
+            st.session_state.selected_date = picked
+            st.rerun()
+
+    with c3:
+        if st.button(
+            "Next ▶",
+            disabled=st.session_state.selected_date >= today_ist,
+            use_container_width=True,
+        ):
+            st.session_state.selected_date += timedelta(days=1)
+            st.rerun()
+
+    with c4:
+        if st.button(
+            "Today",
+            disabled=st.session_state.selected_date == today_ist,
+            use_container_width=True,
+        ):
+            st.session_state.selected_date = today_ist
+            st.rerun()
+
+selected_iso = st.session_state.selected_date.strftime("%Y-%m-%d")
+is_viewing_today = st.session_state.selected_date == today_ist
+
+with st.spinner(f"Fetching & filtering Triple-RSS feeds for {selected_iso}..."):
+    articles, counts = fetch_triple_rss(selected_iso, is_viewing_today)
+
 st.caption(
-    "Raw items fetched — "
-    + " | ".join(f"{name}: {count}" for name, count in feed_counts.items())
+    f"**Date:** {selected_iso} &nbsp;|&nbsp; "
+    f"**Matched HRI Articles:** {len(articles)} &nbsp;|&nbsp; "
+    f"Raw items fetched — Google News (EN): {counts.get('Google News (EN)', 0)} | "
+    f"Google News (TA): {counts.get('Google News (TA)', 0)} | "
+    f"The Hindu (TN): {counts.get('The Hindu (TN)', 0)}"
 )
 
-if df.empty:
-    st.info("No heat-related illness headlines matched across Tamil Nadu right now.")
-else:
+if articles:
+    df = pd.DataFrame(articles)
     st.dataframe(
         df,
-        width="stretch",
+        use_container_width=True,
         hide_index=True,
         column_config={
-            "Date": st.column_config.TextColumn("Date", width="small"),
+            "Article": st.column_config.LinkColumn("Article", display_text="Open"),
             "Headline": st.column_config.TextColumn("Headline", width="large"),
-            "Article": st.column_config.LinkColumn(
-                "Article", display_text="Open", width="small"
-            ),
-            "Language": st.column_config.TextColumn("Language", width="small"),
-            "RSS Source": st.column_config.TextColumn("RSS Source", width="medium"),
         },
+    )
+else:
+    st.info(
+        f"No Heat-Related Illness news found in Tamil Nadu for **{selected_iso}**. "
+        "Try clicking the calendar to select a summer date (e.g., May 2026) to test historical results."
     )
