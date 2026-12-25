@@ -4,32 +4,40 @@ import feedparser
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="Chennai Heat-Related Illness News", layout="wide")
+st.set_page_config(page_title="Tamil Nadu Heat-Related Illness News", layout="wide")
+
+GOOGLE_RSS_BASE = "https://" + "https://google.com"
+THE_HINDU_TN_RSS = "https://" + "https://thehindu.com"
 
 en_query = quote_plus(
-    '(Chennai OR "Tamil Nadu") ("heat stroke" OR heatstroke OR sunstroke '
-    'OR "heat exhaustion" OR "heat related illness" OR hyperthermia)'
+    '("Tamil Nadu" OR Tamilnadu OR Chennai OR Coimbatore OR Madurai OR Tiruchirappalli '
+    'OR Trichy OR Salem OR Tirunelveli OR Vellore OR Erode OR Thoothukudi OR Thanjavur '
+    'OR Dindigul OR Tiruppur OR Cuddalore OR Villupuram OR Nagapattinam OR Kanyakumari) '
+    '("heat stroke" OR heatstroke OR sunstroke OR "heat exhaustion" '
+    'OR "heat related illness" OR "heat illness" OR "heat cramps" OR hyperthermia)'
 )
 ta_query = quote_plus(
-    '(சென்னை OR தமிழ்நாடு) ("வெப்பத் தாக்குதல்" OR "வெப்ப வாதம்" '
-    'OR "வெப்ப சோர்வு" OR வேர்க்குரு)'
+    '(தமிழ்நாடு OR தமிழகம் OR சென்னை OR கோவை OR மதுரை OR திருச்சி OR சேலம் '
+    'OR திருநெல்வேலி OR வேலூர் OR ஈரோடு OR தூத்துக்குடி OR தஞ்சாவூர் '
+    'OR திண்டுக்கல் OR திருப்பூர் OR கடலூர் OR விழுப்புரம் OR நாகப்பட்டினம் OR கன்னியாகுமரி) '
+    '("வெப்பத் தாக்குதல்" OR "வெப்ப வாதம்" OR "சூரிய வாதம்" OR "வெப்ப சோர்வு" OR வேர்க்குரு)'
 )
 
 FEEDS = [
     (
         "Google News (EN)",
         "English",
-        f"https://google.com{en_query}&hl=en-IN&gl=IN&ceid=IN:en",
+        f"{GOOGLE_RSS_BASE}{en_query}&hl=en-IN&gl=IN&ceid=IN:en",
     ),
     (
         "Google News (TA)",
         "Tamil",
-        f"https://google.com{ta_query}&hl=ta&gl=IN&ceid=IN:ta",
+        f"{GOOGLE_RSS_BASE}{ta_query}&hl=ta&gl=IN&ceid=IN:ta",
     ),
     (
         "The Hindu (TN)",
         "English",
-        "https://www.thehindu.com/news/national/tamil-nadu/feeder/default.rss",
+        THE_HINDU_TN_RSS,
     ),
 ]
 
@@ -92,10 +100,10 @@ if not df.empty and "Headline" in df.columns:
         df["parsed_date"] = pd.to_datetime(df["Date"], errors="coerce", utc=True)
         df = df.sort_values("parsed_date", ascending=False).drop(columns=["parsed_date"])
 
-st.subheader("Chennai Heat-Related Illness News (Triple-RSS)")
+st.subheader("Tamil Nadu Heat-Related Illness News (Triple-RSS)")
 
 if df.empty:
-    st.info("No heat-related illness headlines found in the current feeds.")
+    st.info("No heat-related illness headlines found across Tamil Nadu in the current feeds.")
 else:
     st.dataframe(
         df,
