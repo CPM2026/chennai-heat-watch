@@ -34,9 +34,9 @@ HINDU_RSS_URL = urlunsplit(
 )
 
 FEEDS = [
-    ("Google News (EN)", "English", EN_RSS_URL),
-    ("Google News (TA)", "Tamil", TA_RSS_URL),
-    ("The Hindu (TN)", "English", HINDU_RSS_URL),
+    ("Google News (EN)", "English", EN_RSS_URL, True),
+    ("Google News (TA)", "Tamil", TA_RSS_URL, True),
+    ("The Hindu (TN)", "English", HINDU_RSS_URL, False),
 ]
 
 HEAT_ILLNESS_PATTERN = re.compile(
@@ -67,10 +67,10 @@ EXCLUDE_HEADLINE_PATTERN = re.compile(
 
 
 @st.cache_data(ttl=900)
-def fetch_rows():
+def fetch_rows(cache_version=2):
     items = []
     counts = {}
-    for source_name, language, url in FEEDS:
+    for source_name, language, url, prefiltered in FEEDS:
         try:
             parsed = feedparser.parse(url, agent="Mozilla/5.0")
             counts[source_name] = len(parsed.entries)
@@ -85,24 +85,25 @@ def fetch_rows():
                     "Article": entry.get("link", ""),
                     "Language": language,
                     "RSS Source": source_name,
-                    "_search_text": f"{entry.get('title', '')} {entry.get('summary', '')}",
+                    "_prefiltered": prefiltered,
                 }
             )
     return items, counts
 
 
-rows, feed_counts = fetch_rows()
+rows, feed_counts = fetch_rows(cache_version=2)
 df = pd.DataFrame(rows)
 
 if not df.empty and "Headline" in df.columns:
-    mask = df["_search_text"].str.contains(HEAT_ILLNESS_PATTERN, na=False) & ~df[
-        "Headline"
-    ].str.contains(EXCLUDE_HEADLINE_PATTERN, na=False)
-    df = df[mask].drop_duplicates(subset=["Headline"]).copy()
+    matches_heat = df["_prefiltered"] | df["Headline"].str.contains(
+        HEAT_ILLNESS_PATTERN, na=False
+    )
+    not_excluded = ~df["Headline"].str.contains(EXCLUDE_HEADLINE_PATTERN, na=False)
+    df = df[matches_heat & not_excluded].drop_duplicates(subset=["Headline"]).copy()
     if "Date" in df.columns:
         df["parsed_date"] = pd.to_datetime(df["Date"], errors="coerce", utc=True)
         df = df.sort_values("parsed_date", ascending=False).drop(columns=["parsed_date"])
-    df = df.drop(columns=["_search_text"])
+    df = df.drop(columns=["_prefiltered"])
 
 st.subheader("Tamil Nadu Heat-Related Illness News (Triple-RSS)")
 st.caption(
