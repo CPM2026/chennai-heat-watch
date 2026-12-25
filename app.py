@@ -1,6 +1,6 @@
 import re
 from datetime import datetime, timedelta
-from urllib.parse import quote_plus
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 import feedparser
@@ -71,54 +71,54 @@ def is_relevant_hri(title: str, summary: str = "") -> bool:
 
 
 # =============================================================================
-# 3. TRIPLE-RSS FETCHER (CACHED PER DATE)
+# 3. TRIPLE-RSS FETCHER (SAFE URL ENCODING)
 # =============================================================================
+def build_google_news_rss(query_text: str, lang: str = "en-IN", ceid: str = "IN:en") -> str:
+    base_url = "https://google.com"
+    params = urlencode({"q": query_text, "hl": lang, "gl": "IN", "ceid": ceid})
+    return f"{base_url}?{params}"
+
+
 @st.cache_data(ttl=900, show_spinner=False)
 def fetch_triple_rss(selected_date_iso: str, is_today: bool):
     sel_dt = datetime.strptime(selected_date_iso, "%Y-%m-%d").date()
     next_date_iso = (sel_dt + timedelta(days=1)).strftime("%Y-%m-%d")
-    date_op = f"+after:{selected_date_iso}+before:{next_date_iso}"
+    date_filter = f"after:{selected_date_iso} before:{next_date_iso}"
 
-    en_query = (
-        quote_plus(
-            '("Tamil Nadu" OR Chennai OR Coimbatore OR Madurai OR Trichy) AND '
-            '(heatstroke OR "heat stroke" OR sunstroke OR "heat exhaustion" OR '
-            'heatwave OR "heat wave" OR dehydration OR "extreme heat")'
-        )
-        + date_op
+    en_q = (
+        '("Tamil Nadu" OR Chennai OR Coimbatore OR Madurai OR Trichy) AND '
+        '(heatstroke OR "heat stroke" OR sunstroke OR "heat exhaustion" OR '
+        'heatwave OR "heat wave" OR dehydration OR "extreme heat") '
+        f"{date_filter}"
     )
 
-    ta_query = (
-        quote_plus(
-            '("தமிழ்நாடு" OR "சென்னை" OR "கோவை" OR "மதுரை") AND '
-            '("வெப்ப அலை" OR "வெயில் தாக்கம்" OR "சூரிய வெப்பம்" OR '
-            '"நீர்ச்சத்து குறைபாடு" OR "வெயில் பலி" OR "வெப்பத்தாக்கு")'
-        )
-        + date_op
+    ta_q = (
+        '("தமிழ்நாடு" OR "சென்னை" OR "கோவை" OR "மதுரை") AND '
+        '("வெப்ப அலை" OR "வெயில் தாக்கம்" OR "சூரிய வெப்பம்" OR '
+        '"நீர்ச்சத்து குறைபாடு" OR "வெயில் பலி" OR "வெப்பத்தாக்கு") '
+        f"{date_filter}"
     )
 
     if is_today:
         hindu_url = "https://thehindu.com"
     else:
-        hindu_query = (
-            quote_plus(
-                'site:thehindu.com ("Tamil Nadu" OR Chennai) AND '
-                '(heatstroke OR "heat wave" OR heatwave OR sunstroke OR dehydration OR "extreme heat")'
-            )
-            + date_op
+        hindu_q = (
+            'site:thehindu.com ("Tamil Nadu" OR Chennai) AND '
+            '(heatstroke OR "heat wave" OR heatwave OR sunstroke OR dehydration OR "extreme heat") '
+            f"{date_filter}"
         )
-        hindu_url = f"https://google.com{hindu_query}&hl=en-IN&gl=IN&ceid=IN:en"
+        hindu_url = build_google_news_rss(hindu_q, lang="en-IN", ceid="IN:en")
 
     feeds = [
         {
             "name": "Google News (EN)",
             "lang": "English",
-            "url": f"https://google.com{en_query}&hl=en-IN&gl=IN&ceid=IN:en",
+            "url": build_google_news_rss(en_q, lang="en-IN", ceid="IN:en"),
         },
         {
             "name": "Google News (TA)",
             "lang": "Tamil",
-            "url": f"https://google.com{ta_query}&hl=ta&gl=IN&ceid=IN:ta",
+            "url": build_google_news_rss(ta_q, lang="ta", ceid="IN:ta"),
         },
         {
             "name": "The Hindu (TN)",
@@ -133,7 +133,7 @@ def fetch_triple_rss(selected_date_iso: str, is_today: bool):
 
     for feed in feeds:
         parsed = feedparser.parse(feed["url"])
-        entries = parsed.entries
+        entries = getattr(parsed, "entries", [])
         raw_counts[feed["name"]] = len(entries)
 
         for entry in entries:
