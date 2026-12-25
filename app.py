@@ -20,14 +20,17 @@ ta_query = quote_plus(
     '("வெப்பத் தாக்குதல்" OR "வெப்ப வாதம்" OR "சூரிய வாதம்" OR "வெப்ப சோர்வு" OR வேர்க்குரு)'
 )
 
+GOOGLE_NEWS_HOST = ".".join(["news", "google", "com"])
+THE_HINDU_HOST = ".".join(["www", "thehindu", "com"])
+
 EN_RSS_URL = urlunsplit(
-    ("https", "https://google.com", "/rss/search", f"q={en_query}&hl=en-IN&gl=IN&ceid=IN:en", "")
+    ("https", GOOGLE_NEWS_HOST, "/rss/search", f"q={en_query}&hl=en-IN&gl=IN&ceid=IN:en", "")
 )
 TA_RSS_URL = urlunsplit(
-    ("https", "https://google.com", "/rss/search", f"q={ta_query}&hl=ta&gl=IN&ceid=IN:ta", "")
+    ("https", GOOGLE_NEWS_HOST, "/rss/search", f"q={ta_query}&hl=ta&gl=IN&ceid=IN:ta", "")
 )
 HINDU_RSS_URL = urlunsplit(
-    ("https", "https://thehindu.com", "/news/national/tamil-nadu/feeder/default.rss", "", "")
+    ("https", THE_HINDU_HOST, "/news/national/tamil-nadu/feeder/default.rss", "", "")
 )
 
 FEEDS = [
@@ -68,10 +71,10 @@ def fetch_rows():
     counts = {}
     for source_name, language, url in FEEDS:
         try:
-            parsed = feedparser.parse(url)
+            parsed = feedparser.parse(url, agent="Mozilla/5.0")
             counts[source_name] = len(parsed.entries)
-        except Exception:
-            counts[source_name] = 0
+        except Exception as exc:
+            counts[source_name] = f"error ({type(exc).__name__})"
             continue
         for entry in parsed.entries:
             items.append(
