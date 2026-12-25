@@ -1,25 +1,35 @@
 import re
+from urllib.parse import quote_plus
 import feedparser
 import pandas as pd
 import streamlit as st
 
 st.set_page_config(page_title="Chennai Heat-Related Illness News", layout="wide")
 
+en_query = quote_plus(
+    '(Chennai OR "Tamil Nadu") ("heat stroke" OR heatstroke OR sunstroke '
+    'OR "heat exhaustion" OR "heat related illness" OR hyperthermia)'
+)
+ta_query = quote_plus(
+    '(சென்னை OR தமிழ்நாடு) ("வெப்பத் தாக்குதல்" OR "வெப்ப வாதம்" '
+    'OR "வெப்ப சோர்வு" OR வேர்க்குரு)'
+)
+
 FEEDS = [
     (
         "Google News (EN)",
         "English",
-        'https://google.com(Chennai+OR+"Tamil+Nadu")+("heat+stroke"+OR+heatstroke+OR+sunstroke+OR+"heat+exhaustion"+OR+"heat+related+illness"+OR+hyperthermia)&hl=en-IN&gl=IN&ceid=IN:en',
+        f"https://google.com{en_query}&hl=en-IN&gl=IN&ceid=IN:en",
     ),
     (
         "Google News (TA)",
         "Tamil",
-        'https://google.com(சென்னை+OR+தமிழ்நாடு)+("வெப்பத்+தாக்குதல்"+OR+"வெப்ப+வாதம்"+OR+"வெப்ப+சோர்வு"+OR+வேர்க்குரு)&hl=ta&gl=IN&ceid=IN:ta',
+        f"https://google.com{ta_query}&hl=ta&gl=IN&ceid=IN:ta",
     ),
     (
         "The Hindu (TN)",
         "English",
-        "https://thehindu.com",
+        "https://www.thehindu.com/news/national/tamil-nadu/feeder/default.rss",
     ),
 ]
 
@@ -53,7 +63,10 @@ EXCLUDE_PATTERN = re.compile(
 def fetch_rows():
     items = []
     for source_name, language, url in FEEDS:
-        parsed = feedparser.parse(url)
+        try:
+            parsed = feedparser.parse(url)
+        except Exception:
+            continue
         for entry in parsed.entries:
             items.append(
                 {
