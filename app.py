@@ -6,8 +6,8 @@ import streamlit as st
 
 st.set_page_config(page_title="Tamil Nadu Heat-Related Illness News", layout="wide")
 
-GOOGLE_RSS_BASE = "https://" + "https://google.com"
-THE_HINDU_TN_RSS = "https://" + "https://thehindu.com"
+GOOGLE_RSS_BASE = "https://google.com"
+THE_HINDU_TN_RSS = "https://thehindu.com"
 
 en_query = quote_plus(
     '("Tamil Nadu" OR Tamilnadu OR Chennai OR Coimbatore OR Madurai OR Tiruchirappalli '
@@ -80,6 +80,7 @@ def fetch_rows():
                 {
                     "Date": entry.get("published", ""),
                     "Headline": entry.get("title", "").strip(),
+                    "Article": entry.get("link", ""),
                     "Language": language,
                     "RSS Source": source_name,
                 }
@@ -112,6 +113,9 @@ else:
         column_config={
             "Date": st.column_config.TextColumn("Date", width="small"),
             "Headline": st.column_config.TextColumn("Headline", width="large"),
+            "Article": st.column_config.LinkColumn(
+                "Article", display_text="Open", width="small"
+            ),
             "Language": st.column_config.TextColumn("Language", width="small"),
             "RSS Source": st.column_config.TextColumn("RSS Source", width="medium"),
         },
