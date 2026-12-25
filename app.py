@@ -1,8 +1,6 @@
 import os
 import re
 import json
-import math
-import time
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 import requests
@@ -20,46 +18,46 @@ st.set_page_config(
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
-# Canonical 38 Districts of Tamil Nadu with representative coordinates
+# Canonical 38 Districts of Tamil Nadu with bilingual aliases & representative coordinates
 TN_38_DISTRICTS_META = {
-    "Ariyalur": {"lat": 11.1401, "lon": 79.0786, "aliases": ["ariyalur"]},
-    "Chengalpattu": {"lat": 12.6921, "lon": 79.9757, "aliases": ["chengalpattu", "chengalpet"]},
-    "Chennai": {"lat": 13.0827, "lon": 80.2707, "aliases": ["chennai", "madras"]},
-    "Coimbatore": {"lat": 11.0168, "lon": 76.9558, "aliases": ["coimbatore", "kovai"]},
-    "Cuddalore": {"lat": 11.7480, "lon": 79.7714, "aliases": ["cuddalore"]},
-    "Dharmapuri": {"lat": 12.1211, "lon": 78.1582, "aliases": ["dharmapuri"]},
-    "Dindigul": {"lat": 10.3673, "lon": 77.9803, "aliases": ["dindigul"]},
-    "Erode": {"lat": 11.3410, "lon": 77.7172, "aliases": ["erode"]},
-    "Kallakurichi": {"lat": 11.7384, "lon": 78.9639, "aliases": ["kallakurichi"]},
-    "Kancheepuram": {"lat": 12.8342, "lon": 79.7036, "aliases": ["kancheepuram", "kanchipuram"]},
-    "Kanniyakumari": {"lat": 8.0883, "lon": 77.5385, "aliases": ["kanniyakumari", "kanyakumari", "nagercoil"]},
-    "Karur": {"lat": 10.9601, "lon": 78.0766, "aliases": ["karur"]},
-    "Krishnagiri": {"lat": 12.5186, "lon": 78.2137, "aliases": ["krishnagiri", "hosur"]},
-    "Madurai": {"lat": 9.9252, "lon": 78.1198, "aliases": ["madurai"]},
-    "Mayiladuthurai": {"lat": 11.1018, "lon": 79.6526, "aliases": ["mayiladuthurai"]},
-    "Nagapattinam": {"lat": 10.7672, "lon": 79.8449, "aliases": ["nagapattinam"]},
-    "Namakkal": {"lat": 11.2189, "lon": 78.1674, "aliases": ["namakkal"]},
-    "Nilgiris": {"lat": 11.4916, "lon": 76.7337, "aliases": ["nilgiris", "ooty", "udhagamandalam"]},
-    "Perambalur": {"lat": 11.2342, "lon": 78.8807, "aliases": ["perambalur"]},
-    "Pudukkottai": {"lat": 10.3797, "lon": 78.8208, "aliases": ["pudukkottai", "pudukottai"]},
-    "Ramanathapuram": {"lat": 9.3639, "lon": 78.8395, "aliases": ["ramanathapuram", "ramnad"]},
-    "Ranipet": {"lat": 12.9277, "lon": 79.3193, "aliases": ["ranipet"]},
-    "Salem": {"lat": 11.6643, "lon": 78.1460, "aliases": ["salem"]},
-    "Sivaganga": {"lat": 9.8433, "lon": 78.4809, "aliases": ["sivaganga", "sivagangai"]},
-    "Tenkasi": {"lat": 8.9590, "lon": 77.3152, "aliases": ["tenkasi"]},
-    "Thanjavur": {"lat": 10.7870, "lon": 79.1378, "aliases": ["thanjavur", "tanjore"]},
-    "Theni": {"lat": 10.0104, "lon": 77.4768, "aliases": ["theni"]},
-    "Thoothukudi": {"lat": 8.7642, "lon": 78.1348, "aliases": ["thoothukudi", "tuticorin"]},
-    "Tiruchirappalli": {"lat": 10.7905, "lon": 78.7047, "aliases": ["tiruchirappalli", "trichy", "tiruchy"]},
-    "Tirunelveli": {"lat": 8.7139, "lon": 77.7567, "aliases": ["tirunelveli", "nellai"]},
-    "Tirupathur": {"lat": 12.4950, "lon": 78.5678, "aliases": ["tirupathur", "tirupattur"]},
-    "Tiruppur": {"lat": 11.1085, "lon": 77.3411, "aliases": ["tiruppur", "tirupur"]},
-    "Tiruvallur": {"lat": 13.1438, "lon": 79.9089, "aliases": ["tiruvallur", "thiruvallur"]},
-    "Tiruvannamalai": {"lat": 12.2253, "lon": 79.0747, "aliases": ["tiruvannamalai", "thiruvannamalai"]},
-    "Tiruvarur": {"lat": 10.7661, "lon": 79.6344, "aliases": ["tiruvarur", "thiruvarur"]},
-    "Vellore": {"lat": 12.9165, "lon": 79.1325, "aliases": ["vellore"]},
-    "Viluppuram": {"lat": 11.9401, "lon": 79.4861, "aliases": ["viluppuram", "villupuram"]},
-    "Virudhunagar": {"lat": 9.5680, "lon": 77.9624, "aliases": ["virudhunagar"]},
+    "Ariyalur": {"lat": 11.1401, "lon": 79.0786, "aliases": ["ariyalur", "அரியலூர்"]},
+    "Chengalpattu": {"lat": 12.6921, "lon": 79.9757, "aliases": ["chengalpattu", "chengalpet", "செங்கல்பட்டு"]},
+    "Chennai": {"lat": 13.0827, "lon": 80.2707, "aliases": ["chennai", "madras", "சென்னை"]},
+    "Coimbatore": {"lat": 11.0168, "lon": 76.9558, "aliases": ["coimbatore", "kovai", "கோயம்புத்தூர்", "கோவை"]},
+    "Cuddalore": {"lat": 11.7480, "lon": 79.7714, "aliases": ["cuddalore", "கடலூர்"]},
+    "Dharmapuri": {"lat": 12.1211, "lon": 78.1582, "aliases": ["dharmapuri", "தருமபுரி", "தர்மபுரி"]},
+    "Dindigul": {"lat": 10.3673, "lon": 77.9803, "aliases": ["dindigul", "திண்டுக்கல்"]},
+    "Erode": {"lat": 11.3410, "lon": 77.7172, "aliases": ["erode", "ஈரோடு"]},
+    "Kallakurichi": {"lat": 11.7384, "lon": 78.9639, "aliases": ["kallakurichi", "கள்ளக்குறிச்சி"]},
+    "Kancheepuram": {"lat": 12.8342, "lon": 79.7036, "aliases": ["kancheepuram", "kanchipuram", "காஞ்சிபுரம்"]},
+    "Kanniyakumari": {"lat": 8.0883, "lon": 77.5385, "aliases": ["kanniyakumari", "kanyakumari", "nagercoil", "கன்னியாகுமரி", "நாகர்கோவில்"]},
+    "Karur": {"lat": 10.9601, "lon": 78.0766, "aliases": ["karur", "கரூர்"]},
+    "Krishnagiri": {"lat": 12.5186, "lon": 78.2137, "aliases": ["krishnagiri", "hosur", "கிருஷ்ணகிரி", "ஓசூர்"]},
+    "Madurai": {"lat": 9.9252, "lon": 78.1198, "aliases": ["madurai", "மதுரை"]},
+    "Mayiladuthurai": {"lat": 11.1018, "lon": 79.6526, "aliases": ["mayiladuthurai", "மயிலாடுதுறை"]},
+    "Nagapattinam": {"lat": 10.7672, "lon": 79.8449, "aliases": ["nagapattinam", "நாகப்பட்டினம்"]},
+    "Namakkal": {"lat": 11.2189, "lon": 78.1674, "aliases": ["namakkal", "நாமக்கல்"]},
+    "Nilgiris": {"lat": 11.4916, "lon": 76.7337, "aliases": ["nilgiris", "ooty", "udhagamandalam", "நீலகிரி", "ஊட்டி"]},
+    "Perambalur": {"lat": 11.2342, "lon": 78.8807, "aliases": ["perambalur", "பெரம்பலூர்"]},
+    "Pudukkottai": {"lat": 10.3797, "lon": 78.8208, "aliases": ["pudukkottai", "pudukottai", "புதுக்கோட்டை"]},
+    "Ramanathapuram": {"lat": 9.3639, "lon": 78.8395, "aliases": ["ramanathapuram", "ramnad", "இராமநாதபுரம்", "ராமநாதபுரம்"]},
+    "Ranipet": {"lat": 12.9277, "lon": 79.3193, "aliases": ["ranipet", "ராணிப்பேட்டை"]},
+    "Salem": {"lat": 11.6643, "lon": 78.1460, "aliases": ["salem", "சேலம்"]},
+    "Sivaganga": {"lat": 9.8433, "lon": 78.4809, "aliases": ["sivaganga", "sivagangai", "சிவகங்கை"]},
+    "Tenkasi": {"lat": 8.9590, "lon": 77.3152, "aliases": ["tenkasi", "தென்காசி"]},
+    "Thanjavur": {"lat": 10.7870, "lon": 79.1378, "aliases": ["thanjavur", "tanjore", "தஞ்சாவூர்"]},
+    "Theni": {"lat": 10.0104, "lon": 77.4768, "aliases": ["theni", "தேனி"]},
+    "Thoothukudi": {"lat": 8.7642, "lon": 78.1348, "aliases": ["thoothukudi", "tuticorin", "தூத்துக்குடி"]},
+    "Tiruchirappalli": {"lat": 10.7905, "lon": 78.7047, "aliases": ["tiruchirappalli", "trichy", "tiruchy", "திருச்சிராப்பள்ளி", "திருச்சி"]},
+    "Tirunelveli": {"lat": 8.7139, "lon": 77.7567, "aliases": ["tirunelveli", "nellai", "திருநெல்வேலி"]},
+    "Tirupathur": {"lat": 12.4950, "lon": 78.5678, "aliases": ["tirupathur", "tirupattur", "திருப்பத்தூர்"]},
+    "Tiruppur": {"lat": 11.1085, "lon": 77.3411, "aliases": ["tiruppur", "tirupur", "திருப்பூர்"]},
+    "Tiruvallur": {"lat": 13.1438, "lon": 79.9089, "aliases": ["tiruvallur", "thiruvallur", "திருவள்ளூர்"]},
+    "Tiruvannamalai": {"lat": 12.2253, "lon": 79.0747, "aliases": ["tiruvannamalai", "thiruvannamalai", "திருவண்ணாமலை"]},
+    "Tiruvarur": {"lat": 10.7661, "lon": 79.6344, "aliases": ["tiruvarur", "thiruvarur", "திருவாரூர்"]},
+    "Vellore": {"lat": 12.9165, "lon": 79.1325, "aliases": ["vellore", "வேலூர்"]},
+    "Viluppuram": {"lat": 11.9401, "lon": 79.4861, "aliases": ["viluppuram", "villupuram", "விழுப்புரம்"]},
+    "Virudhunagar": {"lat": 9.5680, "lon": 77.9624, "aliases": ["virudhunagar", "விருதுநகர்"]},
 }
 
 # Bilingual HRI & Extreme Heat Keywords
@@ -103,13 +101,22 @@ def compute_heat_index_c(temp_c: float, rh: float) -> float:
 
 
 def normalize_district(text: str) -> str:
-    """Match text against canonical 38 Tamil Nadu districts."""
+    """Match English and Tamil text against canonical 38 Tamil Nadu districts."""
     low = text.lower()
     for district, info in TN_38_DISTRICTS_META.items():
         for alias in info["aliases"]:
-            if re.search(rf"\b{re.escape(alias)}\b", low):
-                return district
+            if alias.isascii():
+                if re.search(rf"\b{re.escape(alias)}\b", low):
+                    return district
+            else:
+                if alias in low:
+                    return district
     return "Tamil Nadu (Statewide)"
+
+
+def clean_headline(title: str) -> str:
+    """Strip trailing news outlet names from Google News RSS titles for cleaner display & deduplication."""
+    return re.sub(r"\s+-\s+[^-]+$", "", title).strip()
 
 
 def classify_hri_signal(title: str, summary: str) -> dict:
@@ -163,15 +170,16 @@ def classify_hri_signal(title: str, summary: str) -> dict:
 
 
 @st.cache_data(ttl=1800, show_spinner=False)
-def fetch_tn_live_weather() -> pd.DataFrame:
-    """Fetch live temperature & humidity for all 38 districts using Open-Meteo batch API."""
+def fetch_tn_live_weather() -> tuple[pd.DataFrame, bool]:
+    """Fetch live & daily peak weather for all 38 districts. Returns (DataFrame, is_live_bool)."""
     districts = list(TN_38_DISTRICTS_META.keys())
     lats = ",".join(str(TN_38_DISTRICTS_META[d]["lat"]) for d in districts)
     lons = ",".join(str(TN_38_DISTRICTS_META[d]["lon"]) for d in districts)
     url = (
         f"https://api.open-meteo.com/v1/forecast?latitude={lats}&longitude={lons}"
-        "&current=temperature_2m,relative_humidity_2m,apparent_temperature"
-        "&daily=temperature_2m_max&timezone=Asia%2FKolkata&forecast_days=1"
+        "&current=temperature_2m,relative_humidity_2m"
+        "&daily=temperature_2m_max,relative_humidity_2m_min"
+        "&timezone=Asia%2FKolkata&forecast_days=1"
     )
     rows = []
     try:
@@ -184,19 +192,23 @@ def fetch_tn_live_weather() -> pd.DataFrame:
             item = payload[idx] if idx < len(payload) else {}
             curr = item.get("current", {})
             daily = item.get("daily", {})
+
             temp_c = float(curr.get("temperature_2m", 34.0))
-            rh = float(curr.get("relative_humidity_2m", 55.0))
+            curr_rh = float(curr.get("relative_humidity_2m", 55.0))
             max_temp = float(daily.get("temperature_2m_max", [temp_c])[0])
-            hi_c = compute_heat_index_c(max_temp, rh)
+            daytime_rh = float(daily.get("relative_humidity_2m_min", [curr_rh])[0])
+            hi_c = compute_heat_index_c(max_temp, daytime_rh)
+
             rows.append({
                 "District": d,
                 "lat": TN_38_DISTRICTS_META[d]["lat"],
                 "lon": TN_38_DISTRICTS_META[d]["lon"],
                 "Current_Temp_C": round(temp_c, 1),
                 "Max_Temp_C": round(max_temp, 1),
-                "Humidity_Pct": round(rh, 0),
+                "Humidity_Pct": round(daytime_rh, 0),
                 "Heat_Index_C": hi_c,
             })
+        return pd.DataFrame(rows), True
     except Exception:
         for d in districts:
             rows.append({
@@ -205,20 +217,17 @@ def fetch_tn_live_weather() -> pd.DataFrame:
                 "lon": TN_38_DISTRICTS_META[d]["lon"],
                 "Current_Temp_C": 35.0,
                 "Max_Temp_C": 37.5,
-                "Humidity_Pct": 55.0,
-                "Heat_Index_C": 40.2,
+                "Humidity_Pct": 50.0,
+                "Heat_Index_C": 39.2,
             })
-    return pd.DataFrame(rows)
+        return pd.DataFrame(rows), False
 
 
 @st.cache_data(ttl=1800, show_spinner=False)
 def fetch_monthly_surveillance_pool(year: int, month: int) -> pd.DataFrame:
     """Fetch bilingual Google News RSS feeds for Tamil Nadu HRI signals within a given month."""
     start_dt = datetime(year, month, 1)
-    if month == 12:
-        end_dt = datetime(year + 1, 1, 1)
-    else:
-        end_dt = datetime(year, month + 1, 1)
+    end_dt = datetime(year + 1, 1, 1) if month == 12 else datetime(year, month + 1, 1)
 
     after_str = start_dt.strftime("%Y-%m-%d")
     before_str = end_dt.strftime("%Y-%m-%d")
@@ -231,6 +240,7 @@ def fetch_monthly_surveillance_pool(year: int, month: int) -> pd.DataFrame:
 
     records = []
     seen_links = set()
+    seen_titles = set()
 
     for q in queries:
         encoded_q = urllib.parse.quote(q)
@@ -241,9 +251,16 @@ def fetch_monthly_surveillance_pool(year: int, month: int) -> pd.DataFrame:
                 link = entry.get("link", "")
                 if not link or link in seen_links:
                     continue
-                seen_links.add(link)
 
-                title = entry.get("title", "")
+                raw_title = entry.get("title", "")
+                clean_t = clean_headline(raw_title)
+                norm_key = re.sub(r"\W+", "", clean_t.lower())[:60]
+                if norm_key in seen_titles:
+                    continue
+
+                seen_links.add(link)
+                seen_titles.add(norm_key)
+
                 summary = re.sub(r"<[^>]+>", " ", entry.get("summary", ""))
                 pub_parsed = entry.get("published_parsed")
                 if pub_parsed:
@@ -254,15 +271,15 @@ def fetch_monthly_surveillance_pool(year: int, month: int) -> pd.DataFrame:
                 if not (start_dt.date() <= ev_dt.date() < end_dt.date()):
                     continue
 
-                cls = classify_hri_signal(title, summary)
+                cls = classify_hri_signal(clean_t, summary)
                 if not cls.get("is_relevant"):
                     continue
 
-                district = normalize_district(f"{title} {summary}")
+                district = normalize_district(f"{clean_t} {summary}")
                 records.append({
                     "Event_Date": ev_dt.strftime("%Y-%m-%d"),
                     "District (38)": district,
-                    "Headline": title,
+                    "Headline": clean_t,
                     "Signal_Tier": cls["Signal_Tier"],
                     "Clinical_Presentation": cls["Clinical_Presentation"],
                     "Setting": cls["Setting"],
@@ -274,15 +291,15 @@ def fetch_monthly_surveillance_pool(year: int, month: int) -> pd.DataFrame:
         except Exception:
             continue
 
+    cols = [
+        "Event_Date", "District (38)", "Headline", "Signal_Tier",
+        "Clinical_Presentation", "Setting", "AI_Confidence",
+        "Matched_Keywords", "Verification_Status", "Source_URL"
+    ]
     if not records:
-        return pd.DataFrame(columns=[
-            "Event_Date", "District (38)", "Headline", "Signal_Tier",
-            "Clinical_Presentation", "Setting", "AI_Confidence",
-            "Matched_Keywords", "Verification_Status", "Source_URL"
-        ])
+        return pd.DataFrame(columns=cols)
 
-    df = pd.DataFrame(records).sort_values("Event_Date", ascending=False).reset_index(drop=True)
-    return df
+    return pd.DataFrame(records).sort_values(["Event_Date", "AI_Confidence"], ascending=[False, False]).reset_index(drop=True)
 
 
 @st.cache_data(show_spinner=False)
@@ -294,16 +311,19 @@ def load_tn_geojson(path="data/tamilnadu_38_districts.geojson"):
 
 
 def evaluate_district_risk(weather_df: pd.DataFrame, signals_df: pd.DataFrame) -> pd.DataFrame:
-    """Fuse meteorological Heat Index + OSINT HRI signals into EPIWATCH 4-Tier Risk."""
+    """Fuse meteorological Heat Index + active OSINT HRI signals into EPIWATCH 4-Tier Risk."""
     base = weather_df.copy()
     if signals_df.empty:
         dist_agg = pd.DataFrame(columns=[
             "District", "Total_Signals", "Mortality_Signals", "Morbidity_Signals", "Vulnerable_Alerts"
         ])
     else:
-        valid_sig = signals_df[signals_df["District (38)"].isin(TN_38_DISTRICTS_META.keys())]
+        active_sig = signals_df[
+            (signals_df["District (38)"].isin(TN_38_DISTRICTS_META.keys())) &
+            (signals_df["Verification_Status"] != "Ruled Out / Duplicate")
+        ]
         dist_agg = (
-            valid_sig.groupby("District (38)")
+            active_sig.groupby("District (38)")
             .agg(
                 Total_Signals=("Headline", "count"),
                 Mortality_Signals=("Signal_Tier", lambda s: (s == "Mortality").sum()),
@@ -370,13 +390,26 @@ with st.sidebar:
     )
     if st.button("🔄 Refresh Live Weather & OSINT"):
         st.cache_data.clear()
+        st.session_state.pop("verification_map", None)
         st.rerun()
 
-# --- FETCH LIVE DATA ---
+# --- FETCH LIVE DATA & APPLY PERSISTENT VERIFICATION ---
+if "verification_map" not in st.session_state:
+    st.session_state["verification_map"] = {}
+
 with st.spinner("Fetching live Open-Meteo Heat Index & bilingual OSINT HRI signals..."):
-    weather_df = fetch_tn_live_weather()
-    signals_df = fetch_monthly_surveillance_pool(selected_year, selected_month)
-    district_risk_df = evaluate_district_risk(weather_df, signals_df)
+    weather_df, is_weather_live = fetch_tn_live_weather()
+    raw_signals_df = fetch_monthly_surveillance_pool(selected_year, selected_month)
+
+    if not raw_signals_df.empty:
+        raw_signals_df["Verification_Status"] = raw_signals_df["Source_URL"].map(
+            lambda u: st.session_state["verification_map"].get(u, "Pending Verification")
+        )
+
+    district_risk_df = evaluate_district_risk(weather_df, raw_signals_df)
+
+if not is_weather_live:
+    st.warning("⚠️ Open-Meteo API unreachable; displaying fallback meteorological baseline values.")
 
 # --- EPIWATCH EARLY-WARNING TRIAGE BANNER ---
 critical_df = district_risk_df[district_risk_df["Risk_Level"] == "Level 3: Critical"]
@@ -392,12 +425,24 @@ else:
     st.success("✅ **No Critical HRI Clusters Detected** across Tamil Nadu's 38 districts for the current window.")
 
 # --- TOP KPI METRICS ---
+active_signals_df = (
+    raw_signals_df[raw_signals_df["Verification_Status"] != "Ruled Out / Duplicate"]
+    if not raw_signals_df.empty else raw_signals_df
+)
+
 k1, k2, k3, k4, k5 = st.columns(5)
-k1.metric("Peak TN Heat Index", f"{district_risk_df['Heat_Index_C'].max():.1f} °C", district_risk_df.loc[district_risk_df['Heat_Index_C'].idxmax(), 'District'])
+k1.metric(
+    "Peak TN Heat Index",
+    f"{district_risk_df['Heat_Index_C'].max():.1f} °C",
+    district_risk_df.loc[district_risk_df["Heat_Index_C"].idxmax(), "District"],
+)
 k2.metric("Critical Districts", len(critical_df))
 k3.metric("Alert Districts", len(alert_df))
-k4.metric("Total HRI Signals", len(signals_df))
-k5.metric("Suspected Fatalities", int((signals_df["Signal_Tier"] == "Mortality").sum()) if not signals_df.empty else 0)
+k4.metric("Active HRI Signals", len(active_signals_df))
+k5.metric(
+    "Suspected Fatalities",
+    int((active_signals_df["Signal_Tier"] == "Mortality").sum()) if not active_signals_df.empty else 0,
+)
 
 # --- TABS ---
 tab_map, tab_triage, tab_monthly = st.tabs([
@@ -424,6 +469,11 @@ with tab_map:
                         scale=alt.Scale(scheme="orangered", domain=[30, 48]),
                         legend=alt.Legend(title="Heat Index (°C)", orient="bottom-left"),
                     ),
+                    opacity=alt.condition(
+                        alt.FieldOneOfPredicate(field="Risk_Level", oneOf=risk_filter),
+                        alt.value(1.0),
+                        alt.value(0.2),
+                    ),
                     tooltip=[
                         alt.Tooltip("properties.district:N", title="District (38)"),
                         alt.Tooltip("Risk_Level:N", title="Risk Tier"),
@@ -445,7 +495,7 @@ with tab_map:
             )
             st.altair_chart(choropleth, use_container_width=True)
         else:
-            st.info("ℹ️ Using built-in 38-district coordinate map. Upload `data/tamilnadu_38_districts.geojson` to enable full polygon shading.")
+            st.info("ℹ️ Using built-in 38-district coordinate map. Place `data/tamilnadu_38_districts.geojson` to enable polygon shading.")
             scatter_map = (
                 alt.Chart(filtered_risk)
                 .mark_circle(stroke="#1f2937", strokeWidth=1)
@@ -480,22 +530,48 @@ with tab_map:
 
 with tab_triage:
     st.subheader("NPCCHH HRI Line-List & Epidemiologist Verification")
-    if signals_df.empty:
+    if raw_signals_df.empty:
         st.info("No HRI media signals captured for the selected month.")
     else:
+        status_filter = st.radio(
+            "Filter Signals by Verification Status",
+            ["All", "Pending Verification", "Verified HRI", "Ruled Out / Duplicate"],
+            horizontal=True,
+        )
+        view_df = (
+            raw_signals_df if status_filter == "All"
+            else raw_signals_df[raw_signals_df["Verification_Status"] == status_filter]
+        )
+
         edited_df = st.data_editor(
-            signals_df,
+            view_df,
+            disabled=[c for c in view_df.columns if c != "Verification_Status"],
             column_config={
                 "Verification_Status": st.column_config.SelectboxColumn(
                     "Verification Status",
                     options=["Pending Verification", "Verified HRI", "Ruled Out / Duplicate"],
                     required=True,
                 ),
+                "AI_Confidence": st.column_config.ProgressColumn(
+                    "AI Confidence", min_value=0.0, max_value=1.0, format="%.2f"
+                ),
                 "Source_URL": st.column_config.LinkColumn("Source Link"),
             },
             use_container_width=True,
             hide_index=True,
+            key="hri_editor",
         )
+
+        changed = False
+        for _, row in edited_df.iterrows():
+            url = row["Source_URL"]
+            new_status = row["Verification_Status"]
+            if st.session_state["verification_map"].get(url, "Pending Verification") != new_status:
+                st.session_state["verification_map"][url] = new_status
+                changed = True
+        if changed:
+            st.rerun()
+
         csv_data = edited_df.to_csv(index=False).encode("utf-8")
         st.download_button(
             "⬇️ Export Verified HRI Line-List (CSV)",
@@ -514,7 +590,7 @@ with tab_monthly:
     prev_label = datetime(prev_year, prev_month, 1).strftime("%b %Y")
 
     comp_rows = []
-    for label, df_m in [(prev_label, prev_signals_df), (curr_label, signals_df)]:
+    for label, df_m in [(prev_label, prev_signals_df), (curr_label, active_signals_df)]:
         for tier in ["Mortality", "Morbidity", "Vulnerable Group", "Thermal Watch"]:
             cnt = int((df_m["Signal_Tier"] == tier).sum()) if not df_m.empty else 0
             comp_rows.append({"Period": label, "Signal_Tier": tier, "Count": cnt})
