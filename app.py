@@ -103,7 +103,7 @@ def fetch_triple_rss(selected_date_iso: str, is_today: bool):
     ta_q = (
         '("தமிழ்நாடு" OR "சென்னை" OR "கோவை" OR "மதுரை") AND '
         '("வெப்ப அலை" OR "வெயில் தாக்கம்" OR "சூரிய வெப்பம்" OR '
-        '"நீர்ச்சத்து குறைபாடு" OR "வெயில் பலி" OR "வெப்பத்தாக்கு") '
+        '"அக்னி நட்சத்திரம்" OR "கத்திரி வெயில்" OR "வெயில்") '
         f"{date_filter}"
     )
 
@@ -172,7 +172,8 @@ def fetch_triple_rss(selected_date_iso: str, is_today: bool):
             if pub_struct:
                 dt_utc = datetime(*pub_struct[:6], tzinfo=timezone.utc)
                 dt_ist = dt_utc.astimezone(IST)
-                if dt_ist.date() != sel_dt:
+                # Allow +/- 1 day tolerance around selected date due to feed re-indexing
+                if abs((dt_ist.date() - sel_dt).days) > 1:
                     continue
                 display_date = dt_ist.strftime("%a, %d %b %Y %H:%M:%S IST")
                 sort_ts = dt_ist.timestamp()
