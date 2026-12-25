@@ -1,9 +1,27 @@
 import re
+import feedparser
 import pandas as pd
 import streamlit as st
 
-# 1. Keep your existing RSS feed URLs (or swap in the heat-illness Google News URLs)
-#    and your existing loop that builds `rows` (a list of dicts with Date, Headline, Language, RSS Source).
+st.set_page_config(page_title="Chennai Heat-Related Illness News", layout="wide")
+
+FEEDS = [
+    (
+        "Google News (EN)",
+        "English",
+        'https://google.com(Chennai+OR+"Tamil+Nadu")+("heat+stroke"+OR+heatstroke+OR+sunstroke+OR+"heat+exhaustion"+OR+"heat+related+illness"+OR+hyperthermia)&hl=en-IN&gl=IN&ceid=IN:en',
+    ),
+    (
+        "Google News (TA)",
+        "Tamil",
+        'https://google.com(சென்னை+OR+தமிழ்நாடு)+("வெப்பத்+தாக்குதல்"+OR+"வெப்ப+வாதம்"+OR+"வெப்ப+சோர்வு"+OR+வேர்க்குரு)&hl=ta&gl=IN&ceid=IN:ta',
+    ),
+    (
+        "The Hindu (TN)",
+        "English",
+        "https://thehindu.com",
+    ),
+]
 
 HEAT_ILLNESS_PATTERN = re.compile(
     r"\b("
@@ -30,7 +48,25 @@ EXCLUDE_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
-# 2. Paste the filter RIGHT HERE (after `rows` is filled, before `st.dataframe`)
+
+@st.cache_data(ttl=900)
+def fetch_rows():
+    items = []
+    for source_name, language, url in FEEDS:
+        parsed = feedparser.parse(url)
+        for entry in parsed.entries:
+            items.append(
+                {
+                    "Date": entry.get("published", ""),
+                    "Headline": entry.get("title", "").strip(),
+                    "Language": language,
+                    "RSS Source": source_name,
+                }
+            )
+    return items
+
+
+rows = fetch_rows()
 df = pd.DataFrame(rows)
 
 if not df.empty and "Headline" in df.columns:
